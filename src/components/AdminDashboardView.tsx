@@ -10,7 +10,13 @@ import {
   RotateCcw,
   Download
 } from 'lucide-react';
-import { Profile, ChutiRecordWithProfile, GovtHolidayResponse, LeaveSettlement } from '@/types';
+import {
+  Profile,
+  ChutiRecordWithProfile,
+  GovtHolidayResponse,
+  LeaveSettlement,
+  SettlementUpsertInput,
+} from '@/types';
 import { AdminSettlementsPanel } from './AdminSettlementsPanel';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { LeavesRecordsTable } from './LeavesRecordsTable';
@@ -87,7 +93,7 @@ interface AdminDashboardViewProps {
   onExportHolidayResponsesPDF: (responses: GovtHolidayResponse[]) => void;
   onUpdateHolidayResponse?: (targetUserId: string, holidayDate: string, holidayName: string, response: 'paid' | 'reserve') => Promise<boolean>;
   leaveSettlements: LeaveSettlement[];
-  onSaveLeaveSettlementsBulk: (settlementsList: any[]) => Promise<boolean>;
+  onSaveLeaveSettlementsBulk: (settlementsList: SettlementUpsertInput[]) => Promise<boolean>;
   onDeleteSettlement: (id: string) => Promise<boolean>;
   adminRecords: ChutiRecordWithProfile[];
   currentUserProfile: Profile | null;
@@ -164,7 +170,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [holidaySearchDate, setHolidaySearchDate] = React.useState('');
 
   // Eligibility & Deduction for viewed staff
-  const viewingProfile = profilesList.find((p) => p.id === viewingStaffId);
   const isOfficeLeaveEligible = staffProfile?.eligible_office_leave !== false;
   const isGovtHolidayEligible = staffProfile?.eligible_govt_holiday !== false;
 

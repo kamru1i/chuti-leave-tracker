@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, AlertTriangle, Plus, Loader } from 'lucide-react';
-import { Profile } from '@/types';
+import { GovtHolidayResponse, LeaveSettlement, Profile } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
-import { calculateStats, GlobalSettings, calculateHalfYearlyOfficeLeave, checkIfHolidayOrWeekend, getLeaveValidationError } from '@/utils/dashboardHelpers';
+import { calculateStats, GlobalSettings, calculateHalfYearlyOfficeLeave, checkIfHolidayOrWeekend, getLeaveValidationError, parseIntervalToMinutes } from '@/utils/dashboardHelpers';
 import { supabase } from '@/utils/supabase';
 import { LeaveUsageSummary } from '@/components/LeaveUsageSummary';
 import { AddLeaveFormFields } from '../AddLeaveFormFields';
@@ -43,10 +43,10 @@ interface AddLeaveModalProps {
   handleSubmit: (e: React.FormEvent) => void;
   records: ChutiRecord[];
   profilesList?: Profile[];
-  selectedSupervisors: string[];
-  setSelectedSupervisors: React.Dispatch<React.SetStateAction<string[]>>;
+  selectedSupervisors?: string[];
+  setSelectedSupervisors?: React.Dispatch<React.SetStateAction<string[]>>;
   globalSettings: GlobalSettings;
-  leaveSettlements?: any[];
+  leaveSettlements?: LeaveSettlement[];
 }
 
 export function AddLeaveModal({
@@ -80,17 +80,16 @@ export function AddLeaveModal({
   submitting,
   handleSubmit,
   records,
-  profilesList = [],
-  selectedSupervisors = [],
-  setSelectedSupervisors = () => {},
   globalSettings,
   leaveSettlements = [],
 }: AddLeaveModalProps) {
-  const [userResponses, setUserResponses] = useState<any[]>([]);
+  const [userResponses, setUserResponses] = useState<GovtHolidayResponse[]>([]);
   const [loadingResponses, setLoadingResponses] = useState(true);
 
   // Fetch responses when profile changes
   useEffect(() => {
+    let cancelled = false;
+
     if (showAddLeaveModal && profile) {
       setLoadingResponses(true);
       const fetchUserResponses = async () => {
@@ -98,8 +97,9 @@ export function AddLeaveModal({
           .from('govt_holiday_responses')
           .select('*')
           .eq('user_id', profile.id);
+        if (cancelled) return;
         if (data) {
-          setUserResponses(data);
+          setUserResponses(data as GovtHolidayResponse[]);
         }
         setLoadingResponses(false);
       };
@@ -108,27 +108,21 @@ export function AddLeaveModal({
       setUserResponses([]);
       setLoadingResponses(false);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [showAddLeaveModal, profile]);
 
   // Real-time balance calculations
   const selectedYear = date ? date.substring(0, 4) : new Date().getFullYear().toString();
   const approvedRecords = records.filter(r => r.status === 'approved' && r.date && r.date.substring(0, 4) === selectedYear);
   const stats = calculateStats(approvedRecords, profile?.working_hours || 9.5);
-  const supervisors = (profilesList || []).filter(p => p.role === 'supervisor');
-
-  const parseHHMMToMinutes = (str: string) => {
-    if (!str) return 0;
-    const parts = str.replace('-', '').split(':').map(Number);
-    if (parts.length >= 2) {
-      return parts[0] * 60 + parts[1];
-    }
-    return 0;
-  };
 
   const isOfficeLeaveEligible = profile?.eligible_office_leave !== false;
   const officeLeaveTotalBase = isOfficeLeaveEligible ? (globalSettings.office_leave_h1 + globalSettings.office_leave_h2) : 0;
 
-  const reservedCount = userResponses.filter((r: any) => r.response === 'reserve').length;
+  const reservedCount = userResponses.filter((r) => r.response === 'reserve').length;
   const govtHolidayTotal = reservedCount;
   const govtHolidayRemaining = Math.max(0, reservedCount - (stats.govtHolidaysTaken ?? 0));
 
@@ -183,7 +177,7 @@ export function AddLeaveModal({
       eidAdhaDeduction = adjustedDays;
     }
   } else if (leaveType === 'Short Leave') {
-    const mins = parseHHMMToMinutes(leaveHour);
+    const mins = parseIntervalToMinutes(leaveHour);
     const dayEquivalent = mins / ((profile?.working_hours || 9.5) * 60);
     if (!adjustment || adjustmentCategory === 'Office Leave') {
       officeDeduction = dayEquivalent;
@@ -268,8 +262,8 @@ export function AddLeaveModal({
               handleRemoveBulkDate={handleRemoveBulkDate}
               allowOvertime={profile?.allow_overtime || false}
               adjustment={adjustment}
-              availableOvertimeMins={parseHHMMToMinutes(stats.overtimeHours)}
-              availableShortLeaveMins={parseHHMMToMinutes(stats.shortHours)}
+              availableOvertimeMins={parseIntervalToMinutes(stats.overtimeHours)}
+              availableShortLeaveMins={parseIntervalToMinutes(stats.shortHours)}
               records={records}
               govtHolidayRemaining={govtHolidayRemaining}
               eidFitrRemaining={eidFitrRemaining}

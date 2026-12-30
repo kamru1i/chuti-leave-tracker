@@ -1,34 +1,10 @@
 import React from 'react';
 import { User, Plus, Download, Search } from 'lucide-react';
+import { Profile } from '@/types';
 import { CustomSelect } from './CustomSelect';
 import { SkeletonLoader } from './SkeletonLoader';
 
-export interface Profile {
-  id: string;
-  username: string;
-  role: 'admin' | 'supervisor' | 'user';
-  username_changes?: number;
-  username_request_status?: 'none' | 'pending' | 'approved';
-  full_name?: string | null;
-  working_hours?: number;
-  break_time?: number;
-  is_setup_completed?: boolean;
-  job_role?: string | null;
-  requested_full_name?: string | null;
-  requested_working_hours?: number | null;
-  requested_break_time?: number | null;
-  requested_job_role?: string | null;
-  profile_change_status?: 'none' | 'pending' | 'approved' | 'rejected';
-  default_sign_in?: string | null;
-  default_sign_out?: string | null;
-  requested_default_sign_in?: string | null;
-  requested_default_sign_out?: string | null;
-  needs_supervisor_approval?: boolean;
-  allow_reserve?: boolean;
-  allow_overtime?: boolean;
-  has_edited_profile?: boolean;
-  has_changed_password?: boolean;
-}
+export type { Profile };
 
 interface StaffMasterTableProps {
   profilesList: Profile[];

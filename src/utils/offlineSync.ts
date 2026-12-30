@@ -1,10 +1,19 @@
+import type { GlobalSettings } from '@/types';
 import { supabase } from './supabase';
+
+export interface StoredNotification {
+  id: string;
+  type: string;
+  timestamp: string;
+  title: string;
+  body: string;
+}
 
 export interface AdminEditRequest {
   adjusted_hour?: string | null;
   adjust_short_leave?: boolean;
   adjustment?: boolean;
-  notifications?: any[];
+  notifications?: StoredNotification[];
   supervisor_ids?: string[];
 }
 
@@ -91,12 +100,22 @@ const openDB = (): Promise<IDBDatabase> => {
 export const saveOfflineRecord = async (record: Omit<ChutiRecord, 'localId' | 'synced'>): Promise<string> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    const localId = generateUUID();
     const transaction = db.transaction(STORE_NAME, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(localId);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(STORE_NAME);
-    const localId = generateUUID();
     const newRecord: ChutiRecord = {
       ...record,
       localId,
@@ -104,9 +123,7 @@ export const saveOfflineRecord = async (record: Omit<ChutiRecord, 'localId' | 's
       action: 'insert',
     };
 
-    const request = store.add(newRecord);
-    request.onsuccess = () => resolve(localId);
-    request.onerror = () => reject(request.error);
+    store.add(newRecord);
   });
 };
 
@@ -114,12 +131,22 @@ export const saveOfflineRecord = async (record: Omit<ChutiRecord, 'localId' | 's
 export const saveOfflineUpdate = async (id: string, updates: Partial<Omit<ChutiRecord, 'localId' | 'synced'>>): Promise<string> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    const localId = generateUUID();
     const transaction = db.transaction(STORE_NAME, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(localId);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(STORE_NAME);
-    const localId = generateUUID();
     const newRecord: ChutiRecord = {
       localId,
       id,
@@ -137,9 +164,7 @@ export const saveOfflineUpdate = async (id: string, updates: Partial<Omit<ChutiR
       data: updates,
     };
 
-    const request = store.add(newRecord);
-    request.onsuccess = () => resolve(localId);
-    request.onerror = () => reject(request.error);
+    store.add(newRecord);
   });
 };
 
@@ -160,12 +185,22 @@ export const saveOfflineDelete = async (id: string): Promise<string> => {
 
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    const localId = generateUUID();
     const transaction = db.transaction(STORE_NAME, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(localId);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(STORE_NAME);
-    const localId = generateUUID();
     const newRecord: ChutiRecord = {
       localId,
       id,
@@ -182,9 +217,7 @@ export const saveOfflineDelete = async (id: string): Promise<string> => {
       action: 'delete',
     };
 
-    const request = store.add(newRecord);
-    request.onsuccess = () => resolve(localId);
-    request.onerror = () => reject(request.error);
+    store.add(newRecord);
   });
 };
 
@@ -192,15 +225,26 @@ export const saveOfflineDelete = async (id: string): Promise<string> => {
 export const getOfflineRecords = async (): Promise<ChutiRecord[]> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    let result: ChutiRecord[] = [];
     const transaction = db.transaction(STORE_NAME, 'readonly');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(result);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(STORE_NAME);
     const request = store.getAll();
-
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      result = (request.result as ChutiRecord[]) || [];
+    };
   });
 };
 
@@ -209,14 +253,21 @@ export const deleteOfflineRecord = async (localId: string): Promise<void> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(STORE_NAME);
-    const request = store.delete(localId);
-
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.delete(localId);
   });
 };
 
@@ -394,110 +445,110 @@ export const syncOfflineData = async (onSyncSuccess?: (syncedCount: number) => v
 };
 
 // Clear and save list to cache
-export const setCacheData = async (storeName: string, data: any[]): Promise<void> => {
+export const setCacheData = async <T>(storeName: string, data: T[]): Promise<void> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
+    store.clear();
 
-    // Clear existing cache items
-    const clearRequest = store.clear();
-    clearRequest.onsuccess = () => {
-      // If no data to add, resolve immediately
-      if (!data || data.length === 0) {
-        resolve();
-        return;
-      }
-
-      let errorOccurred = false;
-      let pendingCount = data.length;
-
-      data.forEach(item => {
-        if (!item) {
-          pendingCount--;
-          if (pendingCount === 0 && !errorOccurred) {
-            resolve();
-          }
-          return;
+    if (data && data.length > 0) {
+      data.forEach((item) => {
+        if (item !== null && item !== undefined) {
+          store.put(item);
         }
-        const request = store.put(item);
-        request.onsuccess = () => {
-          pendingCount--;
-          if (pendingCount === 0 && !errorOccurred) {
-            resolve();
-          }
-        };
-        request.onerror = () => {
-          errorOccurred = true;
-          reject(request.error);
-        };
       });
-    };
-    clearRequest.onerror = () => reject(clearRequest.error);
+    }
   });
 };
 
 // Retrieve list from cache
-export const getCacheData = async (storeName: string): Promise<any[]> => {
+export const getCacheData = async <T>(storeName: string): Promise<T[]> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    let result: T[] = [];
     const transaction = db.transaction(storeName, 'readonly');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(result);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
     const request = store.getAll();
-    request.onsuccess = () => resolve(request.result || []);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      result = (request.result as T[]) || [];
+    };
   });
 };
 
 // Upsert a single item into a cache store without clearing existing data
-export const upsertCacheItem = async (storeName: string, item: any): Promise<void> => {
+export const upsertCacheItem = async <T>(storeName: string, item: T): Promise<void> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
-    const request = store.put(item); // put = upsert (insert or update by keyPath)
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.put(item); // put = upsert (insert or update by keyPath)
   });
 };
 
 // Merge new data into cache without clearing — upserts each item individually
-export const mergeCacheData = async (storeName: string, data: any[]): Promise<void> => {
+export const mergeCacheData = async <T>(storeName: string, data: T[]): Promise<void> => {
   if (!data || data.length === 0) return;
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
-    let errorOccurred = false;
-    let pendingCount = data.length;
-
-    data.forEach(item => {
-      if (!item) {
-        pendingCount--;
-        if (pendingCount === 0 && !errorOccurred) resolve();
-        return;
+    data.forEach((item) => {
+      if (item !== null && item !== undefined) {
+        store.put(item);
       }
-      const request = store.put(item);
-      request.onsuccess = () => {
-        pendingCount--;
-        if (pendingCount === 0 && !errorOccurred) resolve();
-      };
-      request.onerror = () => {
-        errorOccurred = true;
-        reject(request.error);
-      };
     });
   });
 };
@@ -509,28 +560,24 @@ export const removeCacheItems = async (storeName: string, keys: string[]): Promi
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
-    let errorOccurred = false;
-    let pendingCount = keys.length;
-
-    keys.forEach(key => {
-      if (key === undefined || key === null) {
-        pendingCount--;
-        if (pendingCount === 0 && !errorOccurred) resolve();
-        return;
+    keys.forEach((key) => {
+      if (key !== undefined && key !== null) {
+        store.delete(key);
       }
-      const request = store.delete(key);
-      request.onsuccess = () => {
-        pendingCount--;
-        if (pendingCount === 0 && !errorOccurred) resolve();
-      };
-      request.onerror = () => {
-        errorOccurred = true;
-        reject(request.error);
-      };
     });
   });
 };
@@ -539,14 +586,27 @@ export const removeCacheItems = async (storeName: string, keys: string[]): Promi
 export const getSyncTimestamp = async (tableName: string): Promise<string | null> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    let result: string | null = null;
     const transaction = db.transaction('sync_metadata', 'readonly');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(result);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore('sync_metadata');
     const request = store.get(tableName);
-    request.onsuccess = () => resolve(request.result ? request.result.last_synced_at : null);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const record = request.result as { last_synced_at?: string } | undefined;
+      result = record?.last_synced_at ?? null;
+    };
   });
 };
 
@@ -554,13 +614,21 @@ export const setSyncTimestamp = async (tableName: string, timestamp: string): Pr
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('sync_metadata', 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore('sync_metadata');
-    const request = store.put({ table_name: tableName, last_synced_at: timestamp });
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.put({ table_name: tableName, last_synced_at: timestamp });
   });
 };
 
@@ -568,9 +636,20 @@ export const setSyncTimestamp = async (tableName: string, timestamp: string): Pr
 export const purgeStaleCacheData = async (storeName: string, dateField: string, maxAgeDays: number = 730): Promise<number> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    let purgedCount = 0;
     const transaction = db.transaction(storeName, 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(purgedCount);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore(storeName);
     const cutoffDate = new Date();
@@ -579,63 +658,72 @@ export const purgeStaleCacheData = async (storeName: string, dateField: string, 
 
     const getAllReq = store.getAll();
     getAllReq.onsuccess = () => {
-      const all = getAllReq.result || [];
-      let purgedCount = 0;
-      let pendingDeletes = 0;
-      const staleItems = all.filter(item => {
+      const all = (getAllReq.result as Record<string, unknown>[]) || [];
+      const keyPath = store.keyPath as string;
+      const staleItems = all.filter((item) => {
         const dateVal = item[dateField];
-        return dateVal && dateVal < cutoffStr;
+        return typeof dateVal === 'string' && dateVal < cutoffStr;
       });
 
-      if (staleItems.length === 0) {
-        resolve(0);
-        return;
-      }
-
-      pendingDeletes = staleItems.length;
-      staleItems.forEach(item => {
-        const keyPath = store.keyPath as string;
-        const deleteReq = store.delete(item[keyPath]);
-        deleteReq.onsuccess = () => {
-          purgedCount++;
-          pendingDeletes--;
-          if (pendingDeletes === 0) resolve(purgedCount);
-        };
-        deleteReq.onerror = () => {
-          pendingDeletes--;
-          if (pendingDeletes === 0) resolve(purgedCount);
-        };
+      staleItems.forEach((item) => {
+        const key = item[keyPath] as IDBValidKey | undefined;
+        if (key !== undefined && key !== null) {
+          const deleteReq = store.delete(key);
+          deleteReq.onsuccess = () => {
+            purgedCount++;
+          };
+        }
       });
     };
-    getAllReq.onerror = () => reject(getAllReq.error);
   });
 };
 
 // Global Settings cache helpers
-export const setGlobalSettingsCache = async (settings: any): Promise<void> => {
+export const setGlobalSettingsCache = async (settings: GlobalSettings): Promise<void> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('global_settings_cache', 'readwrite');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore('global_settings_cache');
-    const request = store.put({ key: 'settings', value: settings });
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
+    store.put({ key: 'settings', value: settings });
   });
 };
 
-export const getGlobalSettingsCache = async (): Promise<any | null> => {
+export const getGlobalSettingsCache = async (): Promise<GlobalSettings | null> => {
   const db = await openDB();
   return new Promise((resolve, reject) => {
+    let result: GlobalSettings | null = null;
     const transaction = db.transaction('global_settings_cache', 'readonly');
-    transaction.oncomplete = () => db.close();
-    transaction.onerror = () => db.close();
+    transaction.oncomplete = () => {
+      db.close();
+      resolve(result);
+    };
+    transaction.onerror = () => {
+      db.close();
+      reject(transaction.error);
+    };
+    transaction.onabort = () => {
+      db.close();
+      reject(transaction.error || new Error('Transaction aborted'));
+    };
 
     const store = transaction.objectStore('global_settings_cache');
     const request = store.get('settings');
-    request.onsuccess = () => resolve(request.result ? request.result.value : null);
-    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const record = request.result as { value?: GlobalSettings } | undefined;
+      result = record?.value ?? null;
+    };
   });
 };

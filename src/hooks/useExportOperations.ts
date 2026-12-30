@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
-import { Profile } from '@/types';
+import { GovtHolidayResponse, Profile } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { exportHelper } from '@/utils/exportHelper';
 
@@ -133,7 +133,7 @@ export function useExportOperations({
   }, [profilesList, searchQuery, selectedYear, filterType, filterStartDate, filterEndDate, setMessage, getUserSummaryStats]);
 
 
-  const handleExportHolidayResponsesExcel = useCallback((responses: any[]) => {
+  const handleExportHolidayResponsesExcel = useCallback((responses: GovtHolidayResponse[]) => {
     exportHelper.exportHolidayResponsesExcel(
       responses,
       () => {},
@@ -143,7 +143,7 @@ export function useExportOperations({
     );
   }, [setMessage]);
 
-  const handleExportHolidayResponsesPDF = useCallback((responses: any[]) => {
+  const handleExportHolidayResponsesPDF = useCallback((responses: GovtHolidayResponse[]) => {
     exportHelper.exportHolidayResponsesPDF(
       responses,
       () => {},

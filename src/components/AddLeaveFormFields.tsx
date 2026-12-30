@@ -4,7 +4,15 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { DateInput } from '@/components/DateInput';
 import { ChutiRecord } from '@/utils/offlineSync';
-import { formatDate, formatTimeToAMPM, formatDaysAndHours, checkIfHolidayOrWeekend, getLeaveValidationError } from '@/utils/dashboardHelpers';
+import {
+  formatDate,
+  formatTimeToAMPM,
+  formatDuration,
+  parseIntervalToMinutes,
+  checkIfHolidayOrWeekend,
+  getLeaveValidationError,
+  GlobalSettings,
+} from '@/utils/dashboardHelpers';
 import { CustomSelect } from './CustomSelect';
 
 interface AddLeaveFormFieldsProps {
@@ -44,7 +52,7 @@ interface AddLeaveFormFieldsProps {
   officeLeaveRemaining?: number;
   workingHours?: number;
   isAdmin?: boolean;
-  globalSettings?: any;
+  globalSettings?: GlobalSettings;
 }
 
 export const AddLeaveFormFields: React.FC<AddLeaveFormFieldsProps> = ({
@@ -73,14 +81,11 @@ export const AddLeaveFormFields: React.FC<AddLeaveFormFieldsProps> = ({
   allowOvertime,
   children,
   adjustment = false,
-  availableOvertimeMins = 0,
   availableShortLeaveMins = 0,
   records = [],
   govtHolidayRemaining = 0,
   eidFitrRemaining = 0,
   eidAdhaRemaining = 0,
-  eligibleOfficeLeave = false,
-  officeLeaveRemaining = 0,
   workingHours = 9.5,
   isAdmin = false,
   globalSettings,
@@ -172,45 +177,15 @@ export const AddLeaveFormFields: React.FC<AddLeaveFormFieldsProps> = ({
     setPendingCategory('');
   };
 
-  const parseHHMMToMins = (str: string): number => {
-    if (!str) return 0;
-    const parts = str.replace('-', '').split(':').map(Number);
-    if (parts.length >= 2) {
-      return parts[0] * 60 + parts[1];
-    }
-    return 0;
-  };
-
-  const formatMinsToHHMM = (totalMins: number): string => {
-    const hours = Math.floor(totalMins / 60);
-    const mins = totalMins % 60;
-    return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-  };
-
-  const leaveMins = parseHHMMToMins(leaveHour);
-
-  // Short Leave Adjustment details helper message
-  let shortLeaveAdjMsg = '';
-  if (leaveType === 'Short Leave' && availableOvertimeMins > 0) {
-    const adjustedMins = Math.min(leaveMins, availableOvertimeMins);
-    const adjustedStr = formatMinsToHHMM(adjustedMins);
-    const remainingMins = Math.max(0, leaveMins - availableOvertimeMins);
-    const remainingStr = formatMinsToHHMM(remainingMins);
-
-    if (adjustment) {
-      shortLeaveAdjMsg = `✅ ${adjustedStr} hour adjusted, ${remainingStr} hour will be counted as short leave.`;
-    } else {
-      shortLeaveAdjMsg = `ℹ️ adjust with ${adjustedStr} hours`;
-    }
-  }
+  const leaveMins = parseIntervalToMinutes(leaveHour);
 
   // Overtime Adjustment details helper message
   let overtimeAdjMsg = '';
   if (leaveType === 'Overtime' && availableShortLeaveMins > 0) {
     const adjustedMins = Math.min(leaveMins, availableShortLeaveMins);
-    const adjustedStr = formatMinsToHHMM(adjustedMins);
+    const adjustedStr = formatDuration(adjustedMins);
     const remainingMins = Math.max(0, leaveMins - availableShortLeaveMins);
-    const remainingStr = formatMinsToHHMM(remainingMins);
+    const remainingStr = formatDuration(remainingMins);
 
     if (adjustShortLeave) {
       overtimeAdjMsg = `✅ ${adjustedStr} hour adjusted, ${remainingStr} hour will be counted as overtime.`;

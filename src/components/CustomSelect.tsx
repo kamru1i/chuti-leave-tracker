@@ -64,11 +64,15 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setHighlightedIndex((prev) => (prev + 1) % options.length);
+        if (options.length > 0) {
+          setHighlightedIndex((prev) => (prev + 1) % options.length);
+        }
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
+        if (options.length > 0) {
+          setHighlightedIndex((prev) => (prev - 1 + options.length) % options.length);
+        }
         break;
       case 'Enter':
       case ' ':

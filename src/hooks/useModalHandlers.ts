@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Profile } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
+import { getLocalDateString } from '@/utils/dashboardHelpers';
 
 interface UseModalHandlersParams {
   profile: Profile | null;
@@ -141,9 +142,7 @@ export function useModalHandlers({
     if (setSelectedSupervisors) {
       setSelectedSupervisors([]);
     }
-    const today = new Date();
-    const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    setDate(localDate);
+    setDate(getLocalDateString());
     setShowAddLeaveModal(true);
   }, [setComment, setAdjustShortLeave, setDate, setShowAddLeaveModal, setSelectedSupervisors]);
 
@@ -182,7 +181,7 @@ export function useModalHandlers({
       setEditUsername((profile.username || '').toUpperCase());
       setEditFullName(profile.requested_full_name || profile.full_name || '');
       setEditWorkingHours(Number(profile.requested_working_hours || profile.working_hours || 9.5).toFixed(1));
-      setEditBreakTime(String(profile.requested_break_time || profile.break_time || 0));
+      setEditBreakTime(String(profile.requested_break_time ?? profile.break_time ?? 0));
       setEditJobRole(profile.requested_job_role || profile.job_role || '');
       setProfileSignInTime(profile.requested_default_sign_in || profile.default_sign_in || '13:00');
       setProfileSignOutTime(profile.requested_default_sign_out || profile.default_sign_out || '22:30');

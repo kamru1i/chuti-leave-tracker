@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Calendar, Plus, Trash2, RefreshCw } from 'lucide-react';
-import { GlobalSettings, formatDate } from '@/utils/dashboardHelpers';
+import { GlobalSettings, formatDate, getLocalDateString, parseHolidayItem } from '@/utils/dashboardHelpers';
 import { DateInput } from '@/components/DateInput';
 import { supabase } from '@/utils/supabase';
 import { Modal } from '../Modal';
@@ -30,18 +30,11 @@ export function AdminGovtHolidaysSettingsModal({
   useEffect(() => {
     if (showModal) {
       const raw = globalSettings.govt_holidays || [];
-      const parsed = raw.map((h: any) => {
-        if (h && typeof h === 'object' && h.date) {
-          return { date: h.date, name: h.name || 'Govt Public Holiday' };
-        }
-        return { date: String(h), name: 'Govt Public Holiday' };
-      });
+      const parsed = raw.map((h) => parseHolidayItem(h));
       setGovtHolidays(parsed);
       setDeleteConfirmInfo(null);
       
-      const today = new Date();
-      const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-      setNewDate(localDate);
+      setNewDate(getLocalDateString());
       setNewName('');
     }
   }, [showModal, globalSettings]);

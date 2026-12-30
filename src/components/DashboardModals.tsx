@@ -18,12 +18,18 @@ import { AdminCredentialsModal } from '@/components/modals/AdminCredentialsModal
 import { AdminDeleteUserModal } from '@/components/modals/AdminDeleteUserModal';
 
 export const DashboardModals = () => {
-  const { dashboardData, derivedState, chutiOps, adjustmentOps, adminStaffOps } = useDashboardContext();
+  const {
+    dashboardData,
+    derivedState,
+    chutiOps,
+    adjustmentOps,
+    adminStaffOps,
+    handleDismissNotifications,
+  } = useDashboardContext();
 
   const {
     sessionUser,
     profile,
-    setProfile,
     isPushSubscribed,
     setIsPushSubscribed,
     isPushLoading,
@@ -47,10 +53,10 @@ export const DashboardModals = () => {
     reviewingIds,
     approvedIds,
     fetchRecords,
+    handleLogout,
     globalSettings,
     holidayResponses,
     handleSaveHolidayResponse,
-    handleDismissNotifications,
   } = dashboardData;
 
   const {
@@ -198,7 +204,6 @@ export const DashboardModals = () => {
     firstTimePasswordError,
 
     handleFirstTimeSetupSubmit,
-    handleLogout,
 
     setupFullName,
     setSetupFullName,
@@ -317,7 +322,7 @@ export const DashboardModals = () => {
         firstTimePasswordSubmitting={firstTimePasswordSubmitting}
         sessionUser={sessionUser}
         handleFirstTimeSetupSubmit={handleFirstTimeSetupSubmit}
-        handleLogout={handleLogout || dashboardData.handleLogout}
+        handleLogout={handleLogout}
         setupError={setupError || null}
         setupFullName={setupFullName}
         setSetupFullName={setSetupFullName}
@@ -341,7 +346,7 @@ export const DashboardModals = () => {
         setShowModal={setShowAdminAddLeaveModal}
         staffProfile={staffProfile}
         onSuccess={fetchRecords}
-        records={viewingStaffId ? adminRecords.filter((r: any) => r.user_id === viewingStaffId) : []}
+        records={viewingStaffId ? adminRecords.filter((r) => r.user_id === viewingStaffId) : []}
         globalSettings={globalSettings}
         leaveSettlements={leaveSettlements}
       />
@@ -456,8 +461,8 @@ export const DashboardModals = () => {
         setPartialAdjustmentTime={setPartialAdjustmentTime}
         setAdjustShortLeaveOption={setAdjustShortLeaveOption}
         handleSaveAdjustment={handleSaveAdjustment}
-        records={adjustmentRecord ? (adminActiveTab === 'admin' ? adminRecords : userRecords).filter((r: any) => r.user_id === adjustmentRecord.user_id) : []}
-        holidayResponses={adjustmentRecord ? holidayResponses.filter((r: any) => r.user_id === adjustmentRecord.user_id) : []}
+        records={adjustmentRecord ? (adminActiveTab === 'admin' ? adminRecords : userRecords).filter((r) => r.user_id === adjustmentRecord.user_id) : []}
+        holidayResponses={adjustmentRecord ? holidayResponses.filter((r) => r.user_id === adjustmentRecord.user_id) : []}
         globalSettings={globalSettings}
         submitting={submitting}
       />

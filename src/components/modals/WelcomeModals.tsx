@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { CheckCircle, Lock, AlertTriangle, User, RefreshCw } from 'lucide-react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { Profile } from '@/types';
 import { PasswordMatchIndicator } from '@/components/PasswordMatchIndicator';
 import { ProfileFields } from '../ProfileFields';
@@ -23,10 +24,10 @@ interface WelcomeModalsProps {
   setFirstTimePassword: (val: string) => void;
   firstTimeConfirmPassword: string;
   setFirstTimeConfirmPassword: (val: string) => void;
-  profile: Profile | null;
+  profile?: Profile | null;
 
   firstTimePasswordSubmitting: boolean;
-  sessionUser: any;
+  sessionUser: SupabaseUser | null;
   handleFirstTimeSetupSubmit: (e: React.FormEvent) => void;
   handleLogout: () => void;
 
@@ -62,7 +63,6 @@ export const WelcomeModals: React.FC<WelcomeModalsProps> = ({
   setFirstTimePassword,
   firstTimeConfirmPassword,
   setFirstTimeConfirmPassword,
-  profile: _profile,
 
   firstTimePasswordSubmitting,
   sessionUser,
@@ -210,7 +210,7 @@ export const WelcomeModals: React.FC<WelcomeModalsProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={firstTimePasswordSubmitting || firstTimePassword !== firstTimeConfirmPassword || firstTimePassword.length < 4}
+                disabled={firstTimePasswordSubmitting || firstTimePassword !== firstTimeConfirmPassword || firstTimePassword.length < 6}
                 className="flex-1 flex justify-center py-2.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-white bg-orange-600 hover:bg-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500 cursor-pointer disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
               >
                 {firstTimePasswordSubmitting && <RefreshCw className="h-3.5 w-3.5 animate-spin" />}

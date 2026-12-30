@@ -2,10 +2,17 @@
 
 import React from 'react';
 import { Bell, CheckCircle, RefreshCw, Search } from 'lucide-react';
-import { Profile, ChutiRecordWithProfile, BulkRepresentative } from '@/types';
+import { Profile, ChutiRecordWithProfile, BulkRepresentative, NotificationItem } from '@/types';
 import { formatDate, formatTimeToAMPM } from '@/utils/dashboardHelpers';
 import { Modal } from '../Modal';
 import { CustomSelect } from '../CustomSelect';
+
+type AdminNotificationEntry =
+  | { id: string; type: 'leave_request'; timestamp: string; data: BulkRepresentative }
+  | { id: string; type: 'holiday_response'; timestamp: string; data: NotificationItem }
+  | { id: string; type: 'reserve_adjustment'; timestamp: string; data: ChutiRecordWithProfile }
+  | { id: string; type: 'profile_change'; timestamp: string; data: Profile }
+  | { id: string; type: 'password_reset'; timestamp: string; data: Profile };
 
 interface AdminLeaveApprovalModalProps {
   showLeaveApprovalModal: boolean;
@@ -21,7 +28,7 @@ interface AdminLeaveApprovalModalProps {
   handleApproveReserveAdjustment: (record: ChutiRecordWithProfile, approve: boolean) => void;
   pendingProfileRequests: Profile[];
   handleApproveProfileChangeRequest: (id: string, approve: boolean) => void;
-  adminHolidayNotifications?: any[];
+  adminHolidayNotifications?: NotificationItem[];
   pendingPasswordResetRequests?: Profile[];
   handleApprovePasswordResetRequest?: (id: string, approve: boolean) => void;
 }
@@ -66,9 +73,15 @@ export function AdminLeaveApprovalModal({
     }
   }, [showLeaveApprovalModal]);
 
+  const profilesMap = React.useMemo(() => {
+    const map = new Map<string, Profile>();
+    profilesList.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [profilesList]);
+
   const filteredChutiRequests = React.useMemo(() => {
     return groupedChutiRequests.filter(r => {
-      const user = profilesList.find(p => p.id === r.user_id);
+      const user = profilesMap.get(r.user_id);
       const name = (user?.full_name || '').toLowerCase();
       const username = (user?.username || '').toLowerCase();
       const query = searchQuery.toLowerCase().trim();
@@ -86,11 +99,11 @@ export function AdminLeaveApprovalModal({
 
       return matchesSearch && matchesType;
     });
-  }, [groupedChutiRequests, profilesList, searchQuery, notificationTypeFilter]);
+  }, [groupedChutiRequests, profilesMap, searchQuery, notificationTypeFilter]);
 
   const filteredReserveRequests = React.useMemo(() => {
     return pendingReserveRequests.filter(r => {
-      const user = profilesList.find(p => p.id === r.user_id);
+      const user = profilesMap.get(r.user_id);
       const name = (user?.full_name || '').toLowerCase();
       const username = (user?.username || '').toLowerCase();
       const query = searchQuery.toLowerCase().trim();
@@ -108,7 +121,7 @@ export function AdminLeaveApprovalModal({
 
       return matchesSearch && matchesType;
     });
-  }, [pendingReserveRequests, profilesList, searchQuery, notificationTypeFilter]);
+  }, [pendingReserveRequests, profilesMap, searchQuery, notificationTypeFilter]);
 
   const filteredProfileRequests = React.useMemo(() => {
     return pendingProfileRequests.filter((p: Profile) => {
@@ -142,12 +155,7 @@ export function AdminLeaveApprovalModal({
 
   // Combine and sort all notifications
   const combinedNotifications = React.useMemo(() => {
-    const list: Array<{
-      id: string;
-      type: 'leave_request' | 'holiday_response' | 'reserve_adjustment' | 'profile_change' | 'password_reset';
-      timestamp: string;
-      data: any;
-    }> = [];
+    const list: AdminNotificationEntry[] = [];
 
     // 1. Leave Requests
     if (
@@ -203,7 +211,7 @@ export function AdminLeaveApprovalModal({
         list.push({
           id: `profile_${p.id}`,
           type: 'profile_change',
-          timestamp: (p as any).created_at || '',
+          timestamp: p.created_at || '',
           data: p,
         });
       });
@@ -215,7 +223,7 @@ export function AdminLeaveApprovalModal({
         list.push({
           id: `pwreset_${p.id}`,
           type: 'password_reset',
-          timestamp: (p as any).created_at || '',
+          timestamp: p.created_at || '',
           data: p,
         });
       });
@@ -240,11 +248,11 @@ export function AdminLeaveApprovalModal({
 
   const handleClose = () => setShowLeaveApprovalModal(false);
 
-  const renderNotificationItem = (item: typeof combinedNotifications[0]) => {
+  const renderNotificationItem = (item: AdminNotificationEntry) => {
     switch (item.type) {
       case 'leave_request': {
         const r = item.data;
-        const user = profilesList.find(p => p.id === r.user_id);
+        const user = profilesMap.get(r.user_id);
         return (
           <div key={item.id} className="bg-slate-955/60 border border-slate-850 rounded-xl p-4 flex flex-col md:flex-row justify-between gap-4 relative overflow-hidden">
             <div className="absolute top-0 left-0 w-1.5 h-full bg-orange-500" />
@@ -331,7 +339,7 @@ export function AdminLeaveApprovalModal({
       }
       case 'reserve_adjustment': {
         const r = item.data;
-        const user = profilesList.find(p => p.id === r.user_id);
+        const user = profilesMap.get(r.user_id);
         const isAdjustmentRequest = r.reserve_adjustment_status === 'pending';
         return (
           <div key={item.id} className="bg-slate-955/60 border border-slate-850 rounded-xl p-4 flex flex-col md:flex-row justify-between gap-4 relative overflow-hidden">
@@ -492,11 +500,11 @@ export function AdminLeaveApprovalModal({
                   <p className={p.requested_job_role && p.requested_job_role !== p.job_role ? 'text-orange-300 font-bold' : ''}>
                     <span className="text-slate-500">Job Role:</span> {p.requested_job_role || p.job_role || '-'}
                   </p>
-                  <p className={p.requested_working_hours && p.requested_working_hours !== p.working_hours ? 'text-orange-300 font-bold' : ''}>
-                    <span className="text-slate-500">Working Hours:</span> {p.requested_working_hours || p.working_hours} hrs
+                  <p className={p.requested_working_hours != null && p.requested_working_hours !== p.working_hours ? 'text-orange-300 font-bold' : ''}>
+                    <span className="text-slate-500">Working Hours:</span> {p.requested_working_hours ?? p.working_hours} hrs
                   </p>
-                  <p className={p.requested_break_time && p.requested_break_time !== p.break_time ? 'text-orange-300 font-bold' : ''}>
-                    <span className="text-slate-500">Break Time:</span> {p.requested_break_time || p.break_time} mins
+                  <p className={p.requested_break_time != null && p.requested_break_time !== p.break_time ? 'text-orange-300 font-bold' : ''}>
+                    <span className="text-slate-500">Break Time:</span> {p.requested_break_time ?? p.break_time} mins
                   </p>
                   <p className={p.requested_default_sign_in && p.requested_default_sign_in !== p.default_sign_in ? 'text-orange-300 font-bold' : ''}>
                     <span className="text-slate-500">Sign-In Time:</span> {formatTimeToAMPM(p.requested_default_sign_in || p.default_sign_in || null) || '-'}

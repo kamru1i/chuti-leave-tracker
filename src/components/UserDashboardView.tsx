@@ -2,7 +2,7 @@ import React from 'react';
 import { UserStats } from './UserStats';
 import { LeavesRecordsTable } from './LeavesRecordsTable';
 import { ChutiRecord } from '@/utils/offlineSync';
-import { Profile, GovtHolidayResponse, LeaveSettlement } from '@/types';
+import { Profile, GovtHolidayResponse, LeaveSettlement, SettlementUpsertInput } from '@/types';
 import {
   formatDate,
   formatTimeToAMPM,
@@ -54,7 +54,7 @@ interface UserDashboardViewProps {
   onSaveHolidayResponse: (holidayDate: string, holidayName: string, response: 'paid' | 'reserve') => Promise<boolean>;
   initialFetchDone: boolean;
   leaveSettlements: LeaveSettlement[];
-  onSaveLeaveSettlementsBulk: (settlementsList: any[]) => Promise<boolean>;
+  onSaveLeaveSettlementsBulk: (settlementsList: SettlementUpsertInput[]) => Promise<boolean>;
 }
 
 export const UserDashboardView: React.FC<UserDashboardViewProps> = ({

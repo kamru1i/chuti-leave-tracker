@@ -2,18 +2,17 @@
 
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, RotateCcw, ShieldAlert, DollarSign, FolderPlus, ArrowRightLeft, Check } from 'lucide-react';
-import { Profile, LeaveSettlement, GovtHolidayResponse } from '@/types';
+import { Profile, LeaveSettlement, LeaveSettlementDraft, LeaveCategory, SettlementUpsertInput, GovtHolidayResponse } from '@/types';
 import { Modal } from '../Modal';
-import { sendPushNotification } from '@/utils/webPushHelper';
-import { GlobalSettings, getOutstandingOfficeLeave, calculateStats, formatDaysAndHours } from '@/utils/dashboardHelpers';
+import { GlobalSettings, getOutstandingOfficeLeave, calculateStats, formatDaysAndHours, getSettlementSplits } from '@/utils/dashboardHelpers';
 import { ChutiRecord } from '@/utils/offlineSync';
 
 interface AdminSettleUserModalProps {
   showModal: boolean;
   setShowModal: (val: boolean) => void;
   staff: Profile | null;
-  settlement: LeaveSettlement | null;
-  onSaveSettlementsBulk: (settlementsList: any[]) => Promise<boolean>;
+  settlement: LeaveSettlementDraft | null;
+  onSaveSettlementsBulk: (settlementsList: SettlementUpsertInput[]) => Promise<boolean>;
   currentUserProfile: Profile | null;
   globalSettings: GlobalSettings;
   records: ChutiRecord[];
@@ -73,7 +72,7 @@ export function AdminSettleUserModal({
     }
     return settlement.period === 'H1' ? 'adjust_h2' : (settlement.period === 'H2' ? 'adjust_next_h1' : 'salary_deduction');
   });
-  const [selectedReserveCategory, setSelectedReserveCategory] = useState<string>(() => {
+  const [selectedReserveCategory, setSelectedReserveCategory] = useState<LeaveCategory | ''>(() => {
     if (!settlement || !staff || settlement.action_type !== 'adjust_leave') return '';
     const reserveSettlements = leaveSettlements.filter(
       s => s.user_id === staff.id && s.year === settlement.year && s.period === 'Instant' && s.status === 'processed'
@@ -108,11 +107,12 @@ export function AdminSettleUserModal({
     : false;
 
   const total = settlement ? Math.round(settlement.remaining_days * 100) / 100 : 0;
-  const workingHours = staff?.working_hours || 9.5;
+  const workingHours = staff?.working_hours && staff.working_hours > 0 ? staff.working_hours : 9.5;
 
   const getDaysHoursMins = (daysVal: number) => {
-    const totalMins = Math.round(daysVal * workingHours * 60);
-    const minutesPerDay = Math.round(workingHours * 60);
+    const safeHours = workingHours > 0 ? workingHours : 9.5;
+    const totalMins = Math.round(daysVal * safeHours * 60);
+    const minutesPerDay = Math.round(safeHours * 60);
     const d = Math.floor(totalMins / minutesPerDay);
     const remainingMins = totalMins % minutesPerDay;
     const h = Math.floor(remainingMins / 60);
@@ -131,9 +131,9 @@ export function AdminSettleUserModal({
       settlement.year,
       leaveSettlements,
       staff.id,
-      staff?.working_hours || 9.5
+      workingHours
     );
-  }, [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, settlement, leaveSettlements, staff]);
+  }, [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, settlement, leaveSettlements, staff, workingHours]);
 
   // Calculate remaining reserve/holiday balances for other categories
   const reserveOptions = React.useMemo(() => {
@@ -141,17 +141,11 @@ export function AdminSettleUserModal({
     const prevYear = (Number(settlement.year) - 1).toString();
     const staffRecords = records.filter(r => r.user_id === staff.id && r.status === 'approved' && r.date && r.date.substring(0, 4) === settlement.year);
     const stats = calculateStats(staffRecords, workingHours);
-    const getSettlementSplitsLocal = (s: LeaveSettlement) => {
-      const carry_forward = s.carry_forward_days ?? (s.action_type === 'carry_forward' ? s.remaining_days : 0);
-      const payment = s.payment_days ?? (s.action_type === 'payment' ? s.remaining_days : 0);
-      const adjust_leave = s.adjust_leave_days ?? (s.action_type === 'adjust_leave' ? s.remaining_days : 0);
-      return { carry_forward, payment, adjust_leave };
-    };
 
     // Govt Holiday remaining
     const carriedGovt = leaveSettlements
       .filter((s) => s.user_id === staff.id && s.year === prevYear && s.leave_category === 'Govt Holiday')
-      .reduce((acc, s) => acc + getSettlementSplitsLocal(s).carry_forward, 0);
+      .reduce((acc, s) => acc + getSettlementSplits(s).carry_forward, 0);
     const userGovtResponses = holidayResponses.filter(
       (r: GovtHolidayResponse) => r.user_id === staff.id && r.response === 'reserve' && r.holiday_date.substring(0, 4) === settlement.year
     );
@@ -163,21 +157,22 @@ export function AdminSettleUserModal({
     // Eid-ul-Fitr remaining
     const carriedEidFitr = leaveSettlements
       .filter((s) => s.user_id === staff.id && s.year === prevYear && s.leave_category === 'Eid-ul-Fitr')
-      .reduce((acc, s) => acc + getSettlementSplitsLocal(s).carry_forward, 0);
+      .reduce((acc, s) => acc + getSettlementSplits(s).carry_forward, 0);
     const eidFitrRemaining = Math.max(0, (globalSettings.eid_fitr_leave ?? 0) + carriedEidFitr - (stats.eidFitrTaken ?? 0));
 
     // Eid-ul-Adha remaining
     const carriedEidAdha = leaveSettlements
       .filter((s) => s.user_id === staff.id && s.year === prevYear && s.leave_category === 'Eid-ul-Adha')
-      .reduce((acc, s) => acc + getSettlementSplitsLocal(s).carry_forward, 0);
+      .reduce((acc, s) => acc + getSettlementSplits(s).carry_forward, 0);
     const eidAdhaRemaining = Math.max(0, (globalSettings.eid_adha_leave ?? 0) + carriedEidAdha - (stats.eidAdhaTaken ?? 0));
 
-    return [
+    const options: Array<{ value: LeaveCategory; label: string; balance: number }> = [
       { value: 'Govt Holiday', label: `Govt Holiday (${govtHolidayRemaining} days available)`, balance: govtHolidayRemaining },
       { value: 'Eid-ul-Fitr', label: `Eid-ul-Fitr (${eidFitrRemaining} days available)`, balance: eidFitrRemaining },
       { value: 'Eid-ul-Adha', label: `Eid-ul-Adha (${eidAdhaRemaining} days available)`, balance: eidAdhaRemaining },
-    ].filter(opt => opt.balance >= Math.abs(total));
-  }, [staff, settlement, records, leaveSettlements, holidayResponses, globalSettings, total]);
+    ];
+    return options.filter(opt => opt.balance >= Math.abs(total));
+  }, [staff, settlement, records, leaveSettlements, holidayResponses, globalSettings, total, workingHours]);
 
   const allocated = carryForwardDays + paymentDays + adjustLeaveDays;
   const isAllocatedCorrectly = isNegative
@@ -208,7 +203,7 @@ export function AdminSettleUserModal({
     if (!isNegative && !isAllocatedCorrectly) return;
     setSubmitting(true);
 
-    const updateRecords: any[] = [];
+    const updateRecords: SettlementUpsertInput[] = [];
 
     if (isNegative) {
       let cfDays = 0;
@@ -237,36 +232,36 @@ export function AdminSettleUserModal({
               s.user_id === staff.id &&
               s.year === settlement.year &&
               s.period === 'Instant' &&
-              s.leave_category === selectedReserveCategory
+              s.leave_category === selectedOpt.value
           );
 
-          const reserveRecord = {
+          const reserveRecord: SettlementUpsertInput = {
             ...(existingReserveSettlement ? { id: existingReserveSettlement.id } : {}),
             user_id: staff.id,
             year: settlement.year,
-            period: 'Instant' as const,
-            leave_category: selectedReserveCategory,
+            period: 'Instant',
+            leave_category: selectedOpt.value,
             remaining_days: originalBalance,
-            status: 'processed' as const,
+            status: 'processed',
             processed_by: currentUserProfile?.id || null,
             action_by: currentUserProfile?.id || null,
             carry_forward_days: deductedBalance,
             payment_days: 0,
             adjust_leave_days: 0,
-            action_type: 'carry_forward' as const,
+            action_type: 'carry_forward',
           };
           updateRecords.push(reserveRecord);
         }
       }
 
-      const mainRecord = {
-        id: settlement.id,
+      const mainRecord: SettlementUpsertInput = {
+        ...(settlement.id ? { id: settlement.id } : {}),
         user_id: settlement.user_id,
         year: settlement.year,
         period: settlement.period,
         leave_category: settlement.leave_category,
         remaining_days: total,
-        status: 'processed' as const,
+        status: 'processed',
         processed_by: currentUserProfile?.id || null,
         action_by: currentUserProfile?.id || null,
         carry_forward_days: cfDays,
@@ -278,31 +273,31 @@ export function AdminSettleUserModal({
     } else {
       if (isManualOverride) {
         const targetPeriod = carryForwardDirection === 'h1_to_h2' ? 'H1' : 'H2';
-        const updateRecord = {
-          ...(targetPeriod === settlement.period ? { id: settlement.id } : {}),
+        const updateRecord: SettlementUpsertInput = {
+          ...(targetPeriod === settlement.period && settlement.id ? { id: settlement.id } : {}),
           user_id: settlement.user_id,
           year: settlement.year,
           period: targetPeriod,
           leave_category: settlement.leave_category,
           remaining_days: manualCarryDays,
-          status: 'processed' as const,
+          status: 'processed',
           processed_by: currentUserProfile?.id || null,
           action_by: currentUserProfile?.id || null,
           carry_forward_days: manualCarryDays,
           payment_days: 0,
           adjust_leave_days: 0,
-          action_type: 'carry_forward' as const,
+          action_type: 'carry_forward',
         };
         updateRecords.push(updateRecord);
       } else {
-        const updateRecord = {
-          id: settlement.id,
+        const updateRecord: SettlementUpsertInput = {
+          ...(settlement.id ? { id: settlement.id } : {}),
           user_id: settlement.user_id,
           year: settlement.year,
           period: settlement.period,
           leave_category: settlement.leave_category,
           remaining_days: total,
-          status: 'processed' as const,
+          status: 'processed',
           processed_by: currentUserProfile?.id || null,
           action_by: currentUserProfile?.id || null,
           carry_forward_days: carryForwardDays,
@@ -317,17 +312,16 @@ export function AdminSettleUserModal({
     setSubmitting(false);
     if (success) {
       setShowModal(false);
-
     }
   };
-
-
 
   if (!settlement) return null;
 
   // Detect if there's a delta/change from stored remaining days (due to live settings update)
   const storedTotal = (settlement.carry_forward_days ?? 0) + (settlement.payment_days ?? 0) + (settlement.adjust_leave_days ?? 0) || (settlement.action_type ? settlement.remaining_days : 0);
-  const showDeltaWarning = settlement.status === 'processed' && Math.abs(storedTotal - total) > 0.01;  return (
+  const showDeltaWarning = settlement.status === 'processed' && Math.abs(storedTotal - total) > 0.01;
+
+  return (
     <Modal
       isOpen={showModal && staff !== null}
       onClose={() => setShowModal(false)}
@@ -499,7 +493,7 @@ export function AdminSettleUserModal({
                   </label>
                   <select
                     value={selectedReserveCategory}
-                    onChange={(e) => setSelectedReserveCategory(e.target.value)}
+                    onChange={(e) => setSelectedReserveCategory(e.target.value as LeaveCategory | '')}
                     className="w-full bg-slate-955 border border-slate-800 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-teal-500"
                   >
                     {reserveOptions.map((opt) => (

@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { getApiUrl } from './apiUrlHelper';
+import { getApiUrl, isTauriApp } from './apiUrlHelper';
 
 // Helper function to convert base64 VAPID key to Uint8Array
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -147,8 +147,7 @@ export async function checkSubscriptionStatus(userId: string): Promise<{
   permission: NotificationPermission;
   isSubscribed: boolean;
 }> {
-  const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-  if (isTauri) {
+  if (isTauriApp()) {
     const savedPref = localStorage.getItem('push_subscribed_pref_' + userId);
     return { permission: 'granted', isSubscribed: savedPref === 'true' };
   }

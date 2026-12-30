@@ -1,18 +1,7 @@
-import { ChutiRecord, generateUUID } from '@/utils/offlineSync';
-import { LeaveSettlement } from '@/types';
+import { ChutiRecord, StoredNotification, generateUUID } from '@/utils/offlineSync';
+import type { GlobalSettings, HolidayItem, LeaveCategory, LeaveSettlement, Profile } from '@/types';
 
-export interface GlobalSettings {
-  office_leave_h1: number;
-  office_leave_h2: number;
-  /** @deprecated Use office_leave_h1 + office_leave_h2 instead. Kept for backward compatibility. */
-  office_leave_default?: number;
-  eid_fitr_leave: number;
-  eid_adha_leave: number;
-  govt_holidays: any[]; // Supports date strings or { date: string; name: string } objects
-  settlement_active_year?: string | null;
-  settlement_active_period?: 'H1' | 'H2' | 'Instant' | null;
-  settlement_active_category?: 'Office Leave' | 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha' | null;
-}
+export type { GlobalSettings, HolidayItem };
 
 export const defaultGlobalSettings: GlobalSettings = {
   office_leave_h1: 7,
@@ -22,8 +11,17 @@ export const defaultGlobalSettings: GlobalSettings = {
   govt_holidays: []
 };
 
+export const getLocalDateString = (date: Date = new Date()): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+type RawGlobalSettings = Partial<GlobalSettings> & Record<string, unknown>;
+
 /** Helper: derive H1/H2 from legacy office_leave_default if new fields are missing */
-const deriveH1H2 = (gs: any): { h1: number; h2: number } => {
+const deriveH1H2 = (gs: RawGlobalSettings): { h1: number; h2: number } => {
   if (gs.office_leave_h1 != null && gs.office_leave_h2 != null) {
     return { h1: Number(gs.office_leave_h1), h2: Number(gs.office_leave_h2) };
   }
@@ -31,62 +29,56 @@ const deriveH1H2 = (gs: any): { h1: number; h2: number } => {
   return { h1: Math.floor(total / 2), h2: total - Math.floor(total / 2) };
 };
 
-export const parseHolidayItem = (item: any): { date: string; name: string } => {
-  if (item && typeof item === 'object' && item.date) {
-    return { date: item.date, name: item.name || 'Government Holiday' };
+const parseGlobalSettingsObject = (raw: unknown): GlobalSettings | null => {
+  const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  if (!parsed || typeof parsed !== 'object') return null;
+
+  const gs = parsed as RawGlobalSettings;
+  const derived = deriveH1H2(gs);
+  return {
+    office_leave_h1: derived.h1,
+    office_leave_h2: derived.h2,
+    office_leave_default: Number(gs.office_leave_default ?? 14),
+    eid_fitr_leave: Number(gs.eid_fitr_leave ?? 0),
+    eid_adha_leave: Number(gs.eid_adha_leave ?? 0),
+    govt_holidays: Array.isArray(gs.govt_holidays) ? (gs.govt_holidays as HolidayItem[]) : [],
+    settlement_active_year: gs.settlement_active_year || null,
+    settlement_active_period: gs.settlement_active_period || null,
+    settlement_active_category: gs.settlement_active_category || null,
+  };
+};
+
+export const parseHolidayItem = (item: HolidayItem | unknown): { date: string; name: string } => {
+  if (item && typeof item === 'object' && 'date' in item && typeof (item as { date?: unknown }).date === 'string') {
+    const obj = item as { date: string; name?: string };
+    return { date: obj.date, name: obj.name || 'Government Holiday' };
   }
   return { date: String(item), name: 'Government Holiday' };
 };
 
-export const getGlobalSettingsFromProfile = (profile: any): GlobalSettings => {
+export const getGlobalSettingsFromProfile = (
+  profile: Pick<Profile, 'global_settings' | 'requested_default_sign_in'> | null | undefined
+): GlobalSettings => {
   if (!profile) return defaultGlobalSettings;
-  
+
   if (profile.global_settings) {
     try {
-      const gs = typeof profile.global_settings === 'string'
-        ? JSON.parse(profile.global_settings)
-        : profile.global_settings;
-      if (gs && typeof gs === 'object') {
-        const derived = deriveH1H2(gs);
-        return {
-          office_leave_h1: derived.h1,
-          office_leave_h2: derived.h2,
-          office_leave_default: Number(gs.office_leave_default ?? 14),
-          eid_fitr_leave: Number(gs.eid_fitr_leave ?? 0),
-          eid_adha_leave: Number(gs.eid_adha_leave ?? 0),
-          govt_holidays: Array.isArray(gs.govt_holidays) ? gs.govt_holidays : [],
-          settlement_active_year: gs.settlement_active_year || null,
-          settlement_active_period: gs.settlement_active_period || null,
-          settlement_active_category: gs.settlement_active_category || null
-        };
-      }
+      const parsed = parseGlobalSettingsObject(profile.global_settings);
+      if (parsed) return parsed;
     } catch (e) {
       console.error('Error parsing global_settings:', e);
     }
   }
-  
+
   if (profile.requested_default_sign_in && profile.requested_default_sign_in.startsWith('{')) {
     try {
-      const gs = JSON.parse(profile.requested_default_sign_in);
-      if (gs && typeof gs === 'object') {
-        const derived = deriveH1H2(gs);
-        return {
-          office_leave_h1: derived.h1,
-          office_leave_h2: derived.h2,
-          office_leave_default: Number(gs.office_leave_default ?? 14),
-          eid_fitr_leave: Number(gs.eid_fitr_leave ?? 0),
-          eid_adha_leave: Number(gs.eid_adha_leave ?? 0),
-          govt_holidays: Array.isArray(gs.govt_holidays) ? gs.govt_holidays : [],
-          settlement_active_year: gs.settlement_active_year || null,
-          settlement_active_period: gs.settlement_active_period || null,
-          settlement_active_category: gs.settlement_active_category || null
-        };
-      }
+      const parsed = parseGlobalSettingsObject(profile.requested_default_sign_in);
+      if (parsed) return parsed;
     } catch (e) {
       console.error('Error parsing fallback settings:', e);
     }
   }
-  
+
   return defaultGlobalSettings;
 };
 
@@ -132,9 +124,13 @@ export const escapeHtml = (unsafeStr: unknown): string => {
 };
 
 // Helper functions for time parsing and formatting
-export const parseTimeToMinutes = (timeStr: string) => {
+export const parseTimeToMinutes = (timeStr: string): number => {
   if (!timeStr) return 0;
-  const [hours, minutes] = timeStr.split(':').map(Number);
+  const parts = timeStr.split(':');
+  if (parts.length < 2) return 0;
+  const hours = Number(parts[0]);
+  const minutes = Number(parts[1]);
+  if (Number.isNaN(hours) || Number.isNaN(minutes)) return 0;
   return hours * 60 + minutes;
 };
 
@@ -151,12 +147,13 @@ export const formatDuration = (totalMinutes: number) => {
 };
 
 export const formatDaysAndHours = (daysVal: number, workingHours: number = 9.5): string => {
-  const totalMins = Math.round(daysVal * workingHours * 60);
+  const safeWorkingHours = workingHours > 0 ? workingHours : 9.5;
+  const totalMins = Math.round(daysVal * safeWorkingHours * 60);
   if (totalMins === 0) return '0 days';
   const isNegative = totalMins < 0;
   const absMins = Math.abs(totalMins);
   
-  const minutesPerDay = Math.round(workingHours * 60);
+  const minutesPerDay = Math.round(safeWorkingHours * 60);
   const wholeDays = Math.floor(absMins / minutesPerDay);
   const remainingMins = absMins % minutesPerDay;
   const hours = Math.floor(remainingMins / 60);
@@ -175,19 +172,37 @@ export const formatDaysAndHours = (daysVal: number, workingHours: number = 9.5):
   return `${isNegative ? '-' : ''}${parts.join(' ')}`;
 };
 
-export const parseIntervalToMinutes = (intervalStr: string | null | undefined) => {
+export const parseIntervalToMinutes = (intervalStr: string | null | undefined): number => {
   if (!intervalStr) return 0;
   const clean = intervalStr.toString().replace(/-/g, '');
   const parts = clean.split(':');
   if (parts.length >= 2) {
     const h = Number(parts[0]);
     const m = Number(parts[1]);
+    if (Number.isNaN(h) || Number.isNaN(m)) return 0;
     return h * 60 + m;
   }
   return 0;
 };
 
+const getAdjustmentCategory = (record: ChutiRecord): LeaveCategory | null => {
+  if (record.reserve_holiday === 'Office Leave' || record.comment?.includes('Office Leave')) {
+    return 'Office Leave';
+  }
+  if (record.reserve_holiday === 'Eid-ul-Fitr' || record.comment?.includes('Eid-ul-Fitr')) {
+    return 'Eid-ul-Fitr';
+  }
+  if (record.reserve_holiday === 'Eid-ul-Adha' || record.comment?.includes('Eid-ul-Adha')) {
+    return 'Eid-ul-Adha';
+  }
+  if (record.reserve_holiday === 'Govt Holiday' || record.comment?.includes('Govt Holiday')) {
+    return 'Govt Holiday';
+  }
+  return null;
+};
+
 export const calculateStats = (records: ChutiRecord[], workingHours: number = 9.5) => {
+  const safeWorkingHours = workingHours > 0 ? workingHours : 9.5;
   let totalShortMinutes = 0;
   let totalOvertimeMinutes = 0;
   let totalFullLeaves = 0;
@@ -201,20 +216,16 @@ export const calculateStats = (records: ChutiRecord[], workingHours: number = 9.
   records.forEach(r => {
     // Count only approved leaves in total counters
     if (r.status === 'approved') {
-      const isOfficeLeave = r.adjustment && (r.comment?.includes("Office Leave") || r.reserve_holiday === "Office Leave" || false);
-      const isEidFitr = r.adjustment && (r.comment?.includes("Eid-ul-Fitr") || r.reserve_holiday === "Eid-ul-Fitr" || false);
-      const isEidAdha = r.adjustment && (r.comment?.includes("Eid-ul-Adha") || r.reserve_holiday === "Eid-ul-Adha" || false);
-      const isGovtHoliday = r.adjustment && (r.comment?.includes("Govt Holiday") || r.reserve_holiday === "Govt Holiday" || false);
-      const hasCategoryAdj = isOfficeLeave || isEidFitr || isEidAdha || isGovtHoliday;
+      const adjCategory = r.adjustment ? getAdjustmentCategory(r) : null;
 
       if (r.leave_type === 'Full Leave') {
-        if (hasCategoryAdj) {
-          if (isOfficeLeave) officeLeavesTaken++;
-          else if (isEidFitr) eidFitrTaken++;
-          else if (isEidAdha) eidAdhaTaken++;
-          else if (isGovtHoliday) govtHolidaysTaken++;
-        } else {
-          if (!r.adjustment) totalFullLeaves++;
+        if (adjCategory) {
+          if (adjCategory === 'Office Leave') officeLeavesTaken++;
+          else if (adjCategory === 'Eid-ul-Fitr') eidFitrTaken++;
+          else if (adjCategory === 'Eid-ul-Adha') eidAdhaTaken++;
+          else if (adjCategory === 'Govt Holiday') govtHolidaysTaken++;
+        } else if (!r.adjustment) {
+          totalFullLeaves++;
         }
       } else if (r.leave_type === 'Short Leave') {
         if (r.leave_hour) {
@@ -223,25 +234,20 @@ export const calculateStats = (records: ChutiRecord[], workingHours: number = 9.
           if (r.adjustment) {
             mins = 0;
             const fullAdjMins = parseIntervalToMinutes(r.leave_hour);
-            
-            const isOfficeLeaveShort = r.reserve_holiday === "Office Leave" || r.comment?.includes("Office Leave") || false;
-            const isEidFitrShort = r.reserve_holiday === "Eid-ul-Fitr" || r.comment?.includes("Eid-ul-Fitr") || false;
-            const isEidAdhaShort = r.reserve_holiday === "Eid-ul-Adha" || r.comment?.includes("Eid-ul-Adha") || false;
-            const isGovtHolidayShort = r.reserve_holiday === "Govt Holiday" || r.comment?.includes("Govt Holiday") || false;
 
-            if (isOfficeLeaveShort || isEidFitrShort || isEidAdhaShort || isGovtHolidayShort) {
-              const daysEquivalent = fullAdjMins / (workingHours * 60);
+            if (adjCategory) {
+              const daysEquivalent = fullAdjMins / (safeWorkingHours * 60);
               const signedDaysEquivalent = isNegative ? -daysEquivalent : daysEquivalent;
-              if (isOfficeLeaveShort) officeLeavesTaken += signedDaysEquivalent;
-              else if (isEidFitrShort) eidFitrTaken += signedDaysEquivalent;
-              else if (isEidAdhaShort) eidAdhaTaken += signedDaysEquivalent;
-              else if (isGovtHolidayShort) govtHolidaysTaken += signedDaysEquivalent;
+              if (adjCategory === 'Office Leave') officeLeavesTaken += signedDaysEquivalent;
+              else if (adjCategory === 'Eid-ul-Fitr') eidFitrTaken += signedDaysEquivalent;
+              else if (adjCategory === 'Eid-ul-Adha') eidAdhaTaken += signedDaysEquivalent;
+              else if (adjCategory === 'Govt Holiday') govtHolidaysTaken += signedDaysEquivalent;
             } else {
               totalOvertimeMinutes -= isNegative ? -fullAdjMins : fullAdjMins;
             }
           } else {
             // Default/unadjusted short leaves count against Office Leave automatically
-            const daysEquivalent = mins / (workingHours * 60);
+            const daysEquivalent = mins / (safeWorkingHours * 60);
             officeLeavesTaken += isNegative ? -daysEquivalent : daysEquivalent;
 
             if (r.adjusted_hour) {
@@ -301,10 +307,7 @@ export const checkIfHolidayOrWeekend = (dateString: string, globalSettings: Glob
   }
   
   const holidays = globalSettings?.govt_holidays || [];
-  const isGovtHoliday = holidays.some((h: any) => {
-    const hDate = typeof h === 'object' ? h.date : String(h);
-    return hDate === dateString;
-  });
+  const isGovtHoliday = holidays.some((h) => parseHolidayItem(h).date === dateString);
   
   return isGovtHoliday;
 };
@@ -314,7 +317,7 @@ export const calculateLeaveOrOvertime = (
   actualStart: string,
   actualEnd: string,
   shiftStart: string,
-  shiftEnd: string,
+  _shiftEnd: string,
   workingHours: number = 9.5,
   isHoliday: boolean = false
 ) => {
@@ -333,7 +336,6 @@ export const calculateLeaveOrOvertime = (
     return m;
   };
 
-  const shiftEndMins = getShiftRelativeMins(shiftEnd);
   const actualStartMins = getShiftRelativeMins(actualStart);
   const actualEndMins = getShiftRelativeMins(actualEnd);
 
@@ -526,7 +528,8 @@ export const calculateHalfYearlyOfficeLeave = (
       if (!shouldCountAsOffice) return;
 
       const mins = parseIntervalToMinutes(r.leave_hour);
-      const dayEquivalent = mins / (workingHours * 60);
+      const safeWorkingHours = workingHours > 0 ? workingHours : 9.5;
+      const dayEquivalent = mins / (safeWorkingHours * 60);
 
       const month = parseInt(r.date.substring(5, 7), 10);
       if (month <= 6) {
@@ -599,15 +602,15 @@ export const calculateHalfYearlyOfficeLeave = (
 };
 
 // Helper to safely extract existing notifications from a ChutiRecord's admin_edit_request
-export const getExistingNotifications = (record: ChutiRecord): any[] => {
+export const getExistingNotifications = (record: ChutiRecord): StoredNotification[] => {
   if (record.admin_edit_request && typeof record.admin_edit_request === 'object' && 'notifications' in record.admin_edit_request) {
-    return (record.admin_edit_request as { notifications?: any[] }).notifications || [];
+    return record.admin_edit_request.notifications || [];
   }
   return [];
 };
 
 // Factory to create a notification object with auto-generated id and timestamp
-export const createNotification = (type: string, title: string, body: string) => ({
+export const createNotification = (type: string, title: string, body: string): StoredNotification => ({
   id: generateUUID(),
   type,
   timestamp: new Date().toISOString(),
