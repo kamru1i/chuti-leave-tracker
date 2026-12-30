@@ -1,5 +1,34 @@
 import { ChutiRecord } from '@/utils/offlineSync';
 
+export type HolidayItem = string | { date: string; name: string };
+
+export interface GlobalSettings {
+  office_leave_h1: number;
+  office_leave_h2: number;
+  /** @deprecated Use office_leave_h1 + office_leave_h2 instead. Kept for backward compatibility. */
+  office_leave_default?: number;
+  eid_fitr_leave: number;
+  eid_adha_leave: number;
+  govt_holidays: HolidayItem[];
+  settlement_active_year?: string | null;
+  settlement_active_period?: 'H1' | 'H2' | 'Instant' | null;
+  settlement_active_category?: 'Office Leave' | 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha' | null;
+}
+
+export interface NotificationItem {
+  id: string;
+  chutiId?: string;
+  record?: ChutiRecord;
+  profileRecord?: Profile;
+  type: string;
+  timestamp: string;
+  title: string;
+  body: string;
+  text?: string;
+  holidayDate?: string;
+  holidayName?: string;
+}
+
 export interface Profile {
   id: string;
   username: string;
@@ -31,9 +60,10 @@ export interface Profile {
   eligible_govt_holiday?: boolean;
   converted_short_leaves_days?: number;
   converted_short_leaves_hours?: number;
-  global_settings?: any;
+  global_settings?: GlobalSettings | string | null;
   supervisor_ids?: string[] | null;
   password_reset_status?: 'none' | 'pending' | 'approved' | 'rejected';
+  created_at?: string;
 }
 
 export interface ChutiRecordWithProfile extends ChutiRecord {
@@ -58,21 +88,27 @@ export interface GovtHolidayResponse {
   holiday_name: string;
   response: 'paid' | 'reserve';
   created_at?: string;
+  updated_by_admin?: boolean;
   profiles?: {
     full_name: string | null;
     username: string;
   } | null;
 }
 
+export type LeaveCategory = 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha' | 'Office Leave';
+export type SettlementPeriod = 'H1' | 'H2' | 'Instant';
+export type SettlementActionType = 'carry_forward' | 'payment' | 'adjust_leave' | 'split';
+export type SettlementStatus = 'initiated' | 'responded' | 'processed';
+
 export interface LeaveSettlement {
   id: string;
   user_id: string;
   year: string;
-  period: 'H1' | 'H2' | 'Instant';
-  leave_category: 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha' | 'Office Leave';
+  period: SettlementPeriod;
+  leave_category: LeaveCategory;
   remaining_days: number;
-  action_type: 'carry_forward' | 'payment' | 'adjust_leave' | 'split';
-  status: 'initiated' | 'responded' | 'processed';
+  action_type: SettlementActionType;
+  status: SettlementStatus;
   processed_by?: string | null;
   processed_at?: string | null;
   action_by?: string | null;
@@ -84,4 +120,22 @@ export interface LeaveSettlement {
     full_name: string | null;
     username: string;
   } | null;
+}
+
+export type LeaveSettlementDraft = Omit<LeaveSettlement, 'id'> & { id?: string };
+
+export interface SettlementUpsertInput {
+  id?: string;
+  user_id: string;
+  year: string;
+  period: SettlementPeriod;
+  leave_category: LeaveCategory;
+  remaining_days: number;
+  action_type?: SettlementActionType;
+  status?: SettlementStatus;
+  processed_by?: string | null;
+  action_by?: string | null;
+  carry_forward_days?: number;
+  payment_days?: number;
+  adjust_leave_days?: number;
 }

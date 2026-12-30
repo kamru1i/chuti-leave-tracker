@@ -1,21 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { Update } from '@tauri-apps/plugin-updater';
+import { isTauriApp } from '@/utils/apiUrlHelper';
 
 export default function AppUpdater() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [readyToRestart, setReadyToRestart] = useState(false);
-  const [updateObject, setUpdateObject] = useState<any>(null);
+  const [updateObject, setUpdateObject] = useState<Update | null>(null);
 
   useEffect(() => {
-    // Only run on client side and if Tauri is present
-    const isTauri = 
-      typeof window !== 'undefined' && 
-      ((window as any).__TAURI_INTERNALS__ !== undefined || 
-       window.location.protocol === 'tauri:');
-
-    if (!isTauri) return;
+    if (!isTauriApp()) return;
 
     let isCheckingOrDownloading = false;
 

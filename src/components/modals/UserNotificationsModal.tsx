@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Bell, Edit, RefreshCw } from 'lucide-react';
-import { Profile } from '@/types';
+import { NotificationItem, Profile } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { Modal } from '@/components/Modal';
 
 interface UserNotificationsModalProps {
   showUserNotificationsModal: boolean;
   setShowUserNotificationsModal: (val: boolean) => void;
-  userNotificationsList: any[];
+  userNotificationsList: NotificationItem[];
   adminActiveTab: 'user' | 'admin';
   setShowLeaveApprovalModal: (val: boolean) => void;
   setShowSupervisorApprovalModal: (val: boolean) => void;
@@ -148,26 +148,30 @@ export function UserNotificationsModal({
                 {n.body || n.text}
               </div>
 
-              {n.type === 'govt_holiday_prompt' && n.holidayDate && n.holidayName && (
-                <div className="flex gap-2 justify-end mt-1">
-                  <button
-                    type="button"
-                    disabled={submittingId !== null}
-                    onClick={() => handleChoice(n.holidayDate, n.holidayName, 'paid', n.id)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-555 text-white border border-emerald-500 shadow-md transition-all cursor-pointer disabled:opacity-50 h-8 flex items-center justify-center font-sans min-w-[75px]"
-                  >
-                    {submittingId === n.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Get Paid'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={submittingId !== null}
-                    onClick={() => handleChoice(n.holidayDate, n.holidayName, 'reserve', n.id)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-555 text-white border border-teal-500 shadow-md transition-all cursor-pointer disabled:opacity-50 h-8 flex items-center justify-center font-sans min-w-[75px]"
-                  >
-                    {submittingId === n.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Reserve'}
-                  </button>
-                </div>
-              )}
+              {n.type === 'govt_holiday_prompt' && n.holidayDate && n.holidayName && (() => {
+                const holidayDate = n.holidayDate;
+                const holidayName = n.holidayName;
+                return (
+                  <div className="flex gap-2 justify-end mt-1">
+                    <button
+                      type="button"
+                      disabled={submittingId !== null}
+                      onClick={() => handleChoice(holidayDate, holidayName, 'paid', n.id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-555 text-white border border-emerald-500 shadow-md transition-all cursor-pointer disabled:opacity-50 h-8 flex items-center justify-center font-sans min-w-[75px]"
+                    >
+                      {submittingId === n.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Get Paid'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={submittingId !== null}
+                      onClick={() => handleChoice(holidayDate, holidayName, 'reserve', n.id)}
+                      className="px-3 py-1.5 rounded-lg text-xs font-bold bg-teal-600 hover:bg-teal-555 text-white border border-teal-500 shadow-md transition-all cursor-pointer disabled:opacity-50 h-8 flex items-center justify-center font-sans min-w-[75px]"
+                    >
+                      {submittingId === n.id ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : 'Reserve'}
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
           ))
         )}

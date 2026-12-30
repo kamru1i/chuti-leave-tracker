@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { User, AlertTriangle, RefreshCw, X, Lock } from 'lucide-react';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { Profile } from '@/types';
+import { isTauriApp } from '@/utils/apiUrlHelper';
 import { subscribeUserToPush, unsubscribeUserFromPush, sendPushNotification } from '@/utils/webPushHelper';
 import { ProfileFields } from '../ProfileFields';
 import toast from 'react-hot-toast';
@@ -12,7 +14,7 @@ interface AdminProfileSettingsModalProps {
   setShowProfileSettingsModal: (val: boolean) => void;
   profile: Profile | null;
   editingStaffProfileId: string | null;
-  sessionUser: any;
+  sessionUser: SupabaseUser | null;
   isPushSubscribed: boolean;
   setIsPushSubscribed: (val: boolean) => void;
   isPushLoading: boolean;
@@ -112,8 +114,7 @@ export function AdminProfileSettingsModal({
     if (!sessionUser) return;
     setTestingPush(true);
     try {
-      const isTauri = typeof window !== 'undefined' && (window as any).__TAURI_INTERNALS__ !== undefined;
-      if (isTauri) {
+      if (isTauriApp()) {
         const { isPermissionGranted, requestPermission, sendNotification } = await import('@tauri-apps/plugin-notification');
         let permissionGranted = await isPermissionGranted();
         if (!permissionGranted) {
@@ -143,8 +144,8 @@ export function AdminProfileSettingsModal({
       } else {
         toast.error('Failed to send test notification. Check if subscription is registered.');
       }
-    } catch (err) {
-      toast.error('Error sending test notification: ' + (err as Error).message);
+    } catch (err: unknown) {
+      toast.error('Error sending test notification: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setTestingPush(false);
     }
@@ -177,8 +178,8 @@ export function AdminProfileSettingsModal({
         setConfirmNewPassword('');
         setShowPasswordFields(false);
       }
-    } catch (err: any) {
-      toast.error(err.message || 'An error occurred');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'An error occurred');
     } finally {
       setPasswordSubmitting(false);
     }
@@ -234,8 +235,7 @@ export function AdminProfileSettingsModal({
         <form onSubmit={handleUpdateSettings} className="space-y-4 font-sans">
           {/* Web/Desktop Push Notification Toggle */}
           {!editingStaffProfileId && typeof window !== 'undefined' && (
-            (('serviceWorker' in navigator && 'PushManager' in window) && !(window as any).__TAURI_INTERNALS__) || 
-            (window as any).__TAURI_INTERNALS__
+            isTauriApp() || ('serviceWorker' in navigator && 'PushManager' in window)
           ) && (
             <div className="push-notification-banner flex flex-col gap-3 p-3 bg-orange-955/45 rounded-lg border border-orange-900/35 mb-4 shadow-inner">
               <div className="flex items-center justify-between">
@@ -270,8 +270,7 @@ export function AdminProfileSettingsModal({
                     setIsPushSubscribed(willSubscribe);
                     localStorage.setItem('push_subscribed_pref_' + sessionUser.id, willSubscribe ? 'true' : 'false');
 
-                    const isTauri = (window as any).__TAURI_INTERNALS__;
-                    if (isTauri) {
+                    if (isTauriApp()) {
                       return; // Done for Tauri (it reads from localStorage directly)
                     }
 
@@ -521,7 +520,7 @@ export function AdminProfileSettingsModal({
                 setIsEditRequestMode(true);
                 setEditFullName(profile?.full_name || '');
                 setEditWorkingHours(Number(profile?.working_hours || 9.5).toFixed(1));
-                setEditBreakTime(String(profile?.break_time || 0));
+                setEditBreakTime(String(profile?.break_time ?? 0));
                 setEditJobRole(profile?.job_role || '');
               }}
               className="w-full flex justify-center py-2 px-4 border border-orange-500/30 rounded-lg shadow-sm text-xs font-semibold text-orange-400 hover:text-orange-300 bg-orange-955/20 hover:bg-orange-955/40 cursor-pointer transition-all mt-4"

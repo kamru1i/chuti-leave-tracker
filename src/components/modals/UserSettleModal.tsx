@@ -2,12 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { RefreshCw, RotateCcw, Sparkles, CheckCircle2, DollarSign, ArrowRightLeft, FolderPlus, ShieldAlert } from 'lucide-react';
-import { Profile, LeaveSettlement, GovtHolidayResponse } from '@/types';
+import { Profile, LeaveSettlement, SettlementUpsertInput, GovtHolidayResponse } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { GlobalSettings, calculateStats, calculateHalfYearlyOfficeLeave, getSettlementSplits, getOutstandingOfficeLeave, formatDaysAndHours } from '@/utils/dashboardHelpers';
 import { Modal } from '../Modal';
-import { supabase } from '@/utils/supabase';
-import { sendPushNotification } from '@/utils/webPushHelper';
 
 interface UserSettleModalProps {
   showModal: boolean;
@@ -18,7 +16,7 @@ interface UserSettleModalProps {
   globalSettings: GlobalSettings;
   settlements: LeaveSettlement[];
   holidayResponses: GovtHolidayResponse[];
-  onSaveSettlementsBulk: (settlementsList: any[]) => Promise<boolean>;
+  onSaveSettlementsBulk: (settlementsList: SettlementUpsertInput[]) => Promise<boolean>;
 }
 
 export function UserSettleModal({
@@ -35,6 +33,8 @@ export function UserSettleModal({
   const [submitting, setSubmitting] = useState(false);
   const [splits, setSplits] = useState<Record<string, { carryForward: number; payment: number; adjustLeave: number }>>({});
 
+  const workingHours = profile?.working_hours && profile.working_hours > 0 ? profile.working_hours : 9.5;
+
   // 1. Filter active (initiated or responded but not processed) settlements for the current user
   const activeSettlements = React.useMemo(() => settlements.filter(
     (s) => s.user_id === profile?.id && s.year === selectedYear && (s.status === 'initiated' || s.status === 'responded')
@@ -44,7 +44,7 @@ export function UserSettleModal({
   const userRecords = React.useMemo(() => records.filter(
     (r) => r.user_id === profile?.id && r.status === 'approved' && r.date && r.date.substring(0, 4) === selectedYear
   ), [records, profile?.id, selectedYear]);
-  const stats = React.useMemo(() => calculateStats(userRecords), [userRecords]);
+  const stats = React.useMemo(() => calculateStats(userRecords, workingHours), [userRecords, workingHours]);
 
   const prevYear = (Number(selectedYear) - 1).toString();
 
@@ -69,21 +69,23 @@ export function UserSettleModal({
     settlements,
     profile?.id,
     undefined,
-    profile?.working_hours || 9.5
-  ), [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, selectedYear, settlements, profile?.id, profile?.working_hours]);
+    workingHours
+  ), [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, selectedYear, settlements, profile?.id, workingHours]);
+
+  const profileId = profile?.id;
 
   const totalOutstandingOffice = React.useMemo(() => {
-    if (!profile?.id) return 0;
+    if (!profileId) return 0;
     return getOutstandingOfficeLeave(
       records,
       globalSettings.office_leave_h1,
       globalSettings.office_leave_h2,
       selectedYear,
       settlements,
-      profile.id,
-      profile.working_hours || 9.5
+      profileId,
+      workingHours
     );
-  }, [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, selectedYear, settlements, profile]);
+  }, [records, globalSettings.office_leave_h1, globalSettings.office_leave_h2, selectedYear, settlements, profileId, workingHours]);
 
   const currentHalfPeriod: 'H1' | 'H2' = halfYearlyStats.currentHalf === 1 ? 'H1' : 'H2';
   const officeRemaining = halfYearlyStats.currentHalf === 1 ? halfYearlyStats.h1Remaining : halfYearlyStats.h2Remaining;
@@ -210,11 +212,10 @@ export function UserSettleModal({
     }
   }, [showModal, profile, displayItems, activeSettlements]);
 
-  const workingHours = profile?.working_hours || 9.5;
-
   const getDaysHoursMins = (daysVal: number) => {
-    const totalMins = Math.round(daysVal * workingHours * 60);
-    const minutesPerDay = Math.round(workingHours * 60);
+    const safeHours = workingHours > 0 ? workingHours : 9.5;
+    const totalMins = Math.round(daysVal * safeHours * 60);
+    const minutesPerDay = Math.round(safeHours * 60);
     const d = Math.floor(totalMins / minutesPerDay);
     const remainingMins = totalMins % minutesPerDay;
     const h = Math.floor(remainingMins / 60);
@@ -274,7 +275,7 @@ export function UserSettleModal({
     if (!profile || !isAllAllocatedCorrectly) return;
     setSubmitting(true);
 
-    const settlementsList = displayItems.map((item) => {
+    const settlementsList: SettlementUpsertInput[] = displayItems.map((item) => {
       const itemSplits = splits[item.id] || { carryForward: 0, payment: 0, adjustLeave: 0 };
       
       // Determine action type

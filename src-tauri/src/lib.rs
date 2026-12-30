@@ -25,8 +25,8 @@ pub fn run() {
                 )?;
             }
             
-            // Set up system tray menu
-            let open_item = MenuItem::with_id(app, "open", "Open Chuti", true, None::<&str>)?;
+            // Set up system tray menu (window starts visible, so initial action hides it)
+            let open_item = MenuItem::with_id(app, "open", "Close Chuti", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Exit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
@@ -48,7 +48,7 @@ pub fn run() {
                             let is_visible = window.is_visible().unwrap_or(false);
                             if is_visible {
                                 // Hide the window
-                                window.hide().unwrap();
+                                let _ = window.hide();
                                 #[cfg(target_os = "macos")]
                                 let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
                                 
@@ -60,8 +60,8 @@ pub fn run() {
                                 #[cfg(target_os = "macos")]
                                 let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
                                 
-                                window.show().unwrap();
-                                window.set_focus().unwrap();
+                                let _ = window.show();
+                                let _ = window.set_focus();
                                 
                                 // Update menu text to "Close Chuti"
                                 let state: State<TrayMenuState> = app.state();
@@ -80,8 +80,8 @@ pub fn run() {
                         if button == tauri::tray::MouseButton::Left {
                             let app = _tray.app_handle();
                             if let Some(window) = app.get_webview_window("main") {
-                                window.show().unwrap();
-                                window.set_focus().unwrap();
+                                let _ = window.show();
+                                let _ = window.set_focus();
                                 
                                 // Update menu text to "Close Chuti"
                                 let state: State<TrayMenuState> = app.state();
@@ -99,7 +99,7 @@ pub fn run() {
                 // Prevent window from closing completely
                 api.prevent_close();
                 // Hide it to the system tray
-                window.hide().unwrap();
+                let _ = window.hide();
                 
                 // Hide dock icon on macOS
                 #[cfg(target_os = "macos")]
@@ -119,7 +119,7 @@ pub fn run() {
         tauri::RunEvent::Reopen { .. } => {
             if let Some(window) = app_handle.get_webview_window("main") {
                 let _ = app_handle.set_activation_policy(tauri::ActivationPolicy::Regular);
-                window.show().unwrap();
+                let _ = window.show();
                 let _ = window.set_focus();
                 
                 // Update menu text to "Close Chuti"

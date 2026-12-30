@@ -1,7 +1,14 @@
 import { User as SupabaseUser } from '@supabase/supabase-js';
-import { Profile } from '../types';
+import { GovtHolidayResponse, Profile } from '../types';
 import { ChutiRecord } from './offlineSync';
-import { calculateStats } from './dashboardHelpers';
+import {
+  calculateStats,
+  escapeHtml,
+  formatDate,
+  formatTimeToAMPM,
+  getCleanComment,
+  getLocalDateString,
+} from './dashboardHelpers';
 import { isTauriApp } from './apiUrlHelper';
 
 // Helper to save file inside Tauri using Save Dialog and FS API
@@ -36,10 +43,35 @@ const saveTauriFile = async (
 
     await writeFile(filePath, data);
     onSuccess();
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Tauri file save error:', err);
-    onError(err.message || 'Failed to save file in desktop app.');
+    const errMsg = err instanceof Error ? err.message : 'Failed to save file in desktop app.';
+    onError(errMsg);
   }
+};
+
+// Shared helper to download Excel HTML either via Tauri dialog or browser Blob (revoking the object URL to avoid memory leaks)
+const downloadExcelHtml = (
+  html: string,
+  filename: string,
+  onSuccess: () => void,
+  onError: (msg: string) => void
+) => {
+  if (isTauriApp()) {
+    saveTauriFile(html, filename, 'Excel Files', 'xls', onSuccess, onError);
+    return;
+  }
+
+  const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  onSuccess();
 };
 
 // Helper to print HTML content using a hidden iframe to bypass popup blockers
@@ -58,8 +90,15 @@ const printHtml = (
     iframe.style.border = '0';
     document.body.appendChild(iframe);
 
+    const removeIframe = () => {
+      if (iframe.parentNode) {
+        iframe.parentNode.removeChild(iframe);
+      }
+    };
+
     const doc = iframe.contentDocument || iframe.contentWindow?.document;
     if (!doc) {
+      removeIframe();
       onError('Failed to create print document.');
       return;
     }
@@ -68,72 +107,22 @@ const printHtml = (
     doc.write(htmlContent);
     doc.close();
 
-    // Give it a moment to load and render, then print
+    // Give it a moment to load and render, then print once
     setTimeout(() => {
       if (iframe.contentWindow) {
         iframe.contentWindow.focus();
         iframe.contentWindow.print();
-        setTimeout(() => {
-          document.body.removeChild(iframe);
-        }, 1000);
+        setTimeout(removeIframe, 1000);
         onSuccess();
       } else {
+        removeIframe();
         onError('Failed to access print window.');
-        document.body.removeChild(iframe);
       }
     }, 600);
   } catch (err) {
     console.error('Error during iframe printing:', err);
     onError('Failed to execute print command.');
   }
-};
-
-// Helper function to format date from YYYY-MM-DD to DD-MM-YYYY
-const formatDate = (dateString: string | null | undefined): string => {
-  if (!dateString) return '';
-  const parts = dateString.split('-');
-  if (parts.length === 3) {
-    return `${parts[2]}-${parts[1]}-${parts[0]}`;
-  }
-  return dateString;
-};
-
-// Helper function to format time in HH:MM to 12-hour AM/PM format
-const formatTimeToAMPM = (timeStr: string | null | undefined): string => {
-  if (!timeStr) return '-';
-  try {
-    const [hoursStr, minutesStr] = timeStr.split(':');
-    const hours = parseInt(hoursStr, 10);
-    const minutes = parseInt(minutesStr, 10);
-    const ampm = hours >= 12 ? 'PM' : 'AM';
-    const displayHours = hours % 12 || 12;
-    const displayMinutes = minutes < 10 ? `0${minutes}` : minutes;
-    return `${displayHours}:${displayMinutes} ${ampm}`;
-  } catch {
-    return timeStr;
-  }
-};
-
-// Helper function to clean supervisor/admin approval prefix from comment for table display
-const getCleanComment = (comment: string | null | undefined): string => {
-  if (!comment) return '';
-  let clean = comment;
-  const regex = /^[A-Za-z0-9_-]+\s+Approved(?:\s*\|\s*)?/;
-  while (regex.test(clean)) {
-    clean = clean.replace(regex, '');
-  }
-  return clean.trim();
-};
-
-const escapeHtml = (unsafeStr: unknown): string => {
-  if (unsafeStr === null || unsafeStr === undefined) return '';
-  return unsafeStr
-    .toString()
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
 };
 
 export const exportHelper = {
@@ -257,22 +246,11 @@ export const exportHelper = {
       !filters.filterEndDate &&
       (!filters.searchTerm || !filters.searchTerm.trim())
     ) {
-      filename += `_${new Date().toISOString().split('T')[0]}`;
+      filename += `_${getLocalDateString()}`;
     }
     filename += '.xls';
 
-    if (isTauriApp()) {
-      saveTauriFile(html, filename, 'Excel Files', 'xls', onSuccess, onError);
-    } else {
-      const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      onSuccess();
-    }
+    downloadExcelHtml(html, filename, onSuccess, onError);
   },
 
 
@@ -358,22 +336,11 @@ export const exportHelper = {
       !filters.filterEndDate &&
       (!filters.searchQuery || !filters.searchQuery.trim())
     ) {
-      filename += `_${new Date().toISOString().split('T')[0]}`;
+      filename += `_${getLocalDateString()}`;
     }
     filename += '.xls';
 
-    if (isTauriApp()) {
-      saveTauriFile(html, filename, 'Excel Files', 'xls', onSuccess, onError);
-    } else {
-      const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      onSuccess();
-    }
+    downloadExcelHtml(html, filename, onSuccess, onError);
   },
 
   // Export individual staff report as PDF
@@ -400,7 +367,7 @@ export const exportHelper = {
     }
 
     const showOvertime = activeProfile?.allow_overtime === true;
-    const stats = calculateStats(recordsToExport);
+    const stats = calculateStats(recordsToExport, activeProfile?.working_hours || 9.5);
 
     let rowsHtml = '';
     recordsToExport.forEach(r => {
@@ -481,24 +448,24 @@ export const exportHelper = {
           </div>
           <div class="info-card">
             <strong>Report Filters:</strong><br>
-            Year: ${filters.selectedYear || 'All'}<br>
-            Date Range: ${filters.filterStartDate ? formatDate(filters.filterStartDate) : 'Start'} to ${filters.filterEndDate ? formatDate(filters.filterEndDate) : 'End'}
+            Year: ${escapeHtml(filters.selectedYear || 'All')}<br>
+            Date Range: ${escapeHtml(filters.filterStartDate ? formatDate(filters.filterStartDate) : 'Start')} to ${escapeHtml(filters.filterEndDate ? formatDate(filters.filterEndDate) : 'End')}
           </div>
         </div>
 
         <div class="stats-grid">
           <div class="stat-box">
             <span>Short Leave</span>
-            <strong>${stats.shortHours} hrs</strong>
+            <strong>${escapeHtml(stats.shortHours)} hrs</strong>
           </div>
           <div class="stat-box">
             <span>Full Leave</span>
-            <strong>${stats.fullLeaves} days</strong>
+            <strong>${escapeHtml(stats.fullLeaves)} days</strong>
           </div>
 
           ${showOvertime ? `<div class="stat-box">
             <span>Overtime</span>
-            <strong>${stats.overtimeHours} hrs</strong>
+            <strong>${escapeHtml(stats.overtimeHours)} hrs</strong>
           </div>` : ''}
         </div>
 
@@ -519,14 +486,6 @@ export const exportHelper = {
             ${rowsHtml}
           </tbody>
         </table>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 500);
-          }
-        </script>
       </body>
       </html>
     `;
@@ -600,8 +559,8 @@ export const exportHelper = {
         
         <div class="filters-card">
           <strong>Report Filters:</strong><br>
-          Year: ${filters.selectedYear || 'All'}<br>
-          Date Range: ${filters.filterStartDate ? formatDate(filters.filterStartDate) : 'Start'} to ${filters.filterEndDate ? formatDate(filters.filterEndDate) : 'End'}
+          Year: ${escapeHtml(filters.selectedYear || 'All')}<br>
+          Date Range: ${escapeHtml(filters.filterStartDate ? formatDate(filters.filterStartDate) : 'Start')} to ${escapeHtml(filters.filterEndDate ? formatDate(filters.filterEndDate) : 'End')}
         </div>
 
         <table>
@@ -619,14 +578,6 @@ export const exportHelper = {
             ${rowsHtml}
           </tbody>
         </table>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 500);
-          }
-        </script>
       </body>
       </html>
     `;
@@ -636,7 +587,7 @@ export const exportHelper = {
 
   // Export Govt Holiday Responses as Excel
   exportHolidayResponsesExcel: (
-    responses: any[],
+    responses: GovtHolidayResponse[],
     onSuccess: () => void,
     onError: (msg: string) => void
   ) => {
@@ -685,25 +636,13 @@ export const exportHelper = {
       </html>
     `;
 
-    const filename = `govt_holiday_responses_${new Date().toISOString().split('T')[0]}.xls`;
-
-    if (isTauriApp()) {
-      saveTauriFile(html, filename, 'Excel Files', 'xls', onSuccess, onError);
-    } else {
-      const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      onSuccess();
-    }
+    const filename = `govt_holiday_responses_${getLocalDateString()}.xls`;
+    downloadExcelHtml(html, filename, onSuccess, onError);
   },
 
   // Export Govt Holiday Responses as PDF
   exportHolidayResponsesPDF: (
-    responses: any[],
+    responses: GovtHolidayResponse[],
     onSuccess: () => void,
     onError: (msg: string) => void
   ) => {
@@ -773,14 +712,6 @@ export const exportHelper = {
             ${rowsHtml}
           </tbody>
         </table>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 500);
-          }
-        </script>
       </body>
       </html>
     `;
@@ -827,7 +758,7 @@ export const exportHelper = {
       <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
       <head><meta charset="utf-8"/><style>td { border: 0.5pt solid #ccc; }</style></head>
       <body>
-        <h3>Unified Leave Review & Settlements Report (${year})</h3>
+        <h3>Unified Leave Review & Settlements Report (${escapeHtml(year)})</h3>
         <p><strong>Review Period:</strong> ${escapeHtml(periodLabel)} | <strong>Leave Category:</strong> ${escapeHtml(category)}</p>
         <table border="1">
           <thead>
@@ -848,19 +779,7 @@ export const exportHelper = {
     `;
 
     const filename = `leave_settlements_${category.replace(/\s+/g, '_')}_${periodLabel.replace(/\s+/g, '_')}_${year}.xls`;
-
-    if (isTauriApp()) {
-      saveTauriFile(html, filename, 'Excel Files', 'xls', onSuccess, onError);
-    } else {
-      const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      onSuccess();
-    }
+    downloadExcelHtml(html, filename, onSuccess, onError);
   },
 
   // Export Settlements as PDF
@@ -897,7 +816,7 @@ export const exportHelper = {
         <tr>
           <td>${escapeHtml(s.staffName)}</td>
           <td>${escapeHtml(s.username.toUpperCase())}</td>
-          <td><strong>${s.remainingDays} days</strong></td>
+          <td><strong>${escapeHtml(s.remainingDays)} days</strong></td>
           <td>${escapeHtml(s.actionLabel)}</td>
           <td><span class="status-badge ${statusBadgeClass}">${escapeHtml(s.status === 'initiated' ? 'Preference Pending' : s.status === 'responded' ? 'Preference Submitted' : s.status)}</span></td>
         </tr>
@@ -908,7 +827,7 @@ export const exportHelper = {
       <!DOCTYPE html>
       <html>
       <head>
-        <title>Unified Leave Review & Settlements Report - ${year}</title>
+        <title>Unified Leave Review & Settlements Report - ${escapeHtml(year)}</title>
         <meta charset="utf-8">
         <style>
           body { font-family: system-ui, -apple-system, sans-serif; color: #1e293b; line-height: 1.5; padding: 20px; }
@@ -962,14 +881,6 @@ export const exportHelper = {
             ${rowsHtml}
           </tbody>
         </table>
-
-        <script>
-          window.onload = function() {
-            setTimeout(function() {
-              window.print();
-            }, 500);
-          }
-        </script>
       </body>
       </html>
     `;

@@ -108,7 +108,7 @@ export const errorHandler = {
       };
     }
 
-    if (!navigator.onLine) {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return {
         code: 'network_offline',
         userMessage: 'No internet connection.',
@@ -137,7 +137,7 @@ export const errorHandler = {
     }
 
     // Network error
-    if (err?.message?.includes('fetch') || !navigator.onLine) {
+    if (err?.message?.includes('fetch') || (typeof navigator !== 'undefined' && !navigator.onLine)) {
       return errorHandler.handleNetworkError(error);
     }
 

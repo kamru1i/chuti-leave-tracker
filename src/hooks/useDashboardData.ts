@@ -1,17 +1,46 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from 'react-hot-toast';
-import { User as SupabaseUser } from '@supabase/supabase-js';
-import { useRouter } from 'next/navigation';
+import { Session, User as SupabaseUser } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
-import { Profile, ChutiRecordWithProfile, LeaveSettlement } from '@/types';
-import { ChutiRecord, SyncConflict, getOfflineRecords, syncOfflineData, getCacheData, setCacheData, mergeCacheData, removeCacheItems, upsertCacheItem, getGlobalSettingsCache, setGlobalSettingsCache, getSyncTimestamp, setSyncTimestamp, purgeStaleCacheData } from '@/utils/offlineSync';
+import {
+  Profile,
+  ChutiRecordWithProfile,
+  GovtHolidayResponse,
+  LeaveSettlement,
+  SettlementUpsertInput,
+} from '@/types';
+import {
+  ChutiRecord,
+  SyncConflict,
+  getOfflineRecords,
+  syncOfflineData,
+  getCacheData,
+  setCacheData,
+  mergeCacheData,
+  removeCacheItems,
+  upsertCacheItem,
+  getGlobalSettingsCache,
+  setGlobalSettingsCache,
+  getSyncTimestamp,
+  setSyncTimestamp,
+  purgeStaleCacheData,
+} from '@/utils/offlineSync';
 import { checkSubscriptionStatus, sendPushNotification } from '@/utils/webPushHelper';
-import { getGlobalSettingsFromProfile, defaultGlobalSettings, GlobalSettings, formatDate, parseHolidayItem } from '@/utils/dashboardHelpers';
+import {
+  getGlobalSettingsFromProfile,
+  defaultGlobalSettings,
+  GlobalSettings,
+  formatDate,
+  parseHolidayItem,
+} from '@/utils/dashboardHelpers';
+
+const sortRecordsByDateDesc = <T extends Pick<ChutiRecord, 'date'>>(records: T[]): T[] =>
+  [...records].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
 export const useDashboardData = () => {
-  const router = useRouter();
+  const hasPurgedStaleCacheRef = useRef(false);
   const [sessionUser, setSessionUser] = useState<SupabaseUser | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
@@ -38,7 +67,7 @@ export const useDashboardData = () => {
   const [userRecords, setUserRecords] = useState<ChutiRecord[]>([]);
   const [adminRecords, setAdminRecords] = useState<ChutiRecordWithProfile[]>([]);
   const [profilesList, setProfilesList] = useState<Profile[]>([]);
-  const [holidayResponses, setHolidayResponses] = useState<any[]>([]);
+  const [holidayResponses, setHolidayResponses] = useState<GovtHolidayResponse[]>([]);
   const [leaveSettlements, setLeaveSettlements] = useState<LeaveSettlement[]>([]);
 
   // Navigation / Tab states
@@ -80,60 +109,49 @@ export const useDashboardData = () => {
     // Check if offline
     if (typeof window !== 'undefined' && !navigator.onLine) {
       try {
-        console.log('App is offline, loading cached data...');
-        // Load profiles cache
-        const cachedProfiles = await getCacheData('profiles_cache');
+        const [cachedProfiles, cachedChuti, unsyncedRecords, cachedResponses, cachedSettlements, cachedSettings] =
+          await Promise.all([
+            getCacheData<Profile>('profiles_cache'),
+            getCacheData<ChutiRecordWithProfile>('chuti_cache'),
+            getOfflineRecords(),
+            getCacheData<GovtHolidayResponse>('holiday_responses_cache'),
+            getCacheData<LeaveSettlement>('settlements_cache'),
+            getGlobalSettingsCache(),
+          ]);
+
         if (cachedProfiles.length > 0) {
           setProfilesList(cachedProfiles);
         }
 
-        // Load chuti records cache
-        const cachedChuti = await getCacheData('chuti_cache');
-        // Retrieve unsynced records
-        const unsyncedRecords = await getOfflineRecords();
-
-        // Merge them: if we have temp local records, prepend them.
-        // Also, if any of the unsynced records are edits/deletes, handle them:
-        // - For delete: exclude from display.
-        // - For update: merge updates.
+        // Merge unsynced offline mutations into cached chuti records:
+        // - delete: exclude from display
+        // - update: merge updates
         const deletedIds = new Set(
-          unsyncedRecords.filter(r => r.action === 'delete').map(r => r.id)
+          unsyncedRecords.filter((r) => r.action === 'delete').map((r) => r.id)
         );
         const updatedRecordsMap = new Map(
-          unsyncedRecords.filter(r => r.action === 'update').map(r => [r.id, r.data])
+          unsyncedRecords.filter((r) => r.action === 'update').map((r) => [r.id, r.data])
         );
 
         const mergedChuti = cachedChuti
-          .filter(r => !deletedIds.has(r.id))
-          .map(r => {
+          .filter((r) => !deletedIds.has(r.id))
+          .map((r) => {
             const updates = updatedRecordsMap.get(r.id);
-            if (updates) {
-              return { ...r, ...updates };
-            }
-            return r;
+            return updates ? { ...r, ...updates } : r;
           });
 
-        // Combine with pending inserts
-        const pendingInserts = unsyncedRecords.filter(r => r.action === 'insert' || !r.action);
-        const finalChuti = [...pendingInserts, ...mergedChuti];
+        // Combine with pending inserts and restore date-descending order
+        const pendingInserts = unsyncedRecords.filter((r) => r.action === 'insert' || !r.action);
+        const finalChuti = sortRecordsByDateDesc([...pendingInserts, ...mergedChuti]);
 
         if (profile.role === 'admin' || profile.role === 'supervisor') {
           setAdminRecords(finalChuti as ChutiRecordWithProfile[]);
         }
 
-        const loggedInUserChuti = finalChuti.filter(r => r.user_id === sessionUser.id);
-        setUserRecords(loggedInUserChuti);
-
-        // Load holiday responses cache
-        const cachedResponses = await getCacheData('holiday_responses_cache');
+        setUserRecords(finalChuti.filter((r) => r.user_id === sessionUser.id));
         setHolidayResponses(cachedResponses);
-
-        // Load leave settlements cache
-        const cachedSettlements = await getCacheData('settlements_cache');
         setLeaveSettlements(cachedSettlements);
 
-        // Load global settings cache
-        const cachedSettings = await getGlobalSettingsCache();
         if (cachedSettings) {
           setGlobalSettings(cachedSettings);
         }
@@ -150,127 +168,175 @@ export const useDashboardData = () => {
       // timestamp would create a race window where rows modified during the fetch
       // could be missed by the next delta query.
       const syncStartedAt = new Date().toISOString();
+      const isAdminOrSupervisor = profile.role === 'admin' || profile.role === 'supervisor';
+
+      const [lastChutiSync, lastUserChutiSync] = await Promise.all([
+        isAdminOrSupervisor ? getSyncTimestamp('chuti') : Promise.resolve(null),
+        getSyncTimestamp('chuti_user'),
+      ]);
+
+      // Run all independent Supabase queries concurrently to eliminate sequential waterfalls
+      const profilesQuery = isAdminOrSupervisor
+        ? supabase.from('profiles').select('*').order('username', { ascending: true })
+        : supabase
+            .from('profiles')
+            .select('id, username, role, full_name')
+            .eq('role', 'supervisor')
+            .order('username', { ascending: true });
+
+      const adminChutiQuery = isAdminOrSupervisor
+        ? lastChutiSync
+          ? supabase
+              .from('chuti')
+              .select('*, profiles (username)')
+              .gte('updated_at', lastChutiSync)
+              .order('date', { ascending: false })
+          : supabase
+              .from('chuti')
+              .select('*, profiles (username)')
+              .is('deleted_at', null)
+              .order('date', { ascending: false })
+        : Promise.resolve({ data: null, error: null });
+
+      const userChutiQuery = lastUserChutiSync
+        ? supabase
+            .from('chuti')
+            .select('*')
+            .eq('user_id', sessionUser.id)
+            .gte('updated_at', lastUserChutiSync)
+            .order('date', { ascending: false })
+        : supabase
+            .from('chuti')
+            .select('*')
+            .eq('user_id', sessionUser.id)
+            .is('deleted_at', null)
+            .order('date', { ascending: false });
+
+      const responsesQuery = isAdminOrSupervisor
+        ? supabase
+            .from('govt_holiday_responses')
+            .select('*, profiles (full_name, username)')
+            .order('created_at', { ascending: false })
+        : supabase
+            .from('govt_holiday_responses')
+            .select('*')
+            .eq('user_id', sessionUser.id)
+            .order('created_at', { ascending: false });
+
+      const settlementsQuery = isAdminOrSupervisor
+        ? supabase
+            .from('leave_settlements')
+            .select('*, profiles!leave_settlements_user_id_fkey (full_name, username)')
+            .order('created_at', { ascending: false })
+        : supabase
+            .from('leave_settlements')
+            .select('*')
+            .eq('user_id', sessionUser.id)
+            .order('created_at', { ascending: false });
+
+      const [profilesRes, adminChutiRes, userChutiRes, responsesRes, settlementsRes] = await Promise.all([
+        profilesQuery,
+        adminChutiQuery,
+        userChutiQuery,
+        responsesQuery,
+        settlementsQuery,
+      ]);
 
       let profilesData: Profile[] = [];
       let adminRecordsData: ChutiRecordWithProfile[] = [];
       let userRecordsData: ChutiRecord[] = [];
-      let responsesData: any[] = [];
+      let responsesData: GovtHolidayResponse[] = [];
       let settlementsData: LeaveSettlement[] = [];
 
-      // 1. Fetch profiles and admin chuti list if admin/supervisor
-      if (profile.role === 'admin' || profile.role === 'supervisor') {
-        const { data: profiles, error: profilesErr } = await supabase
-          .from('profiles')
-          .select('*')
-          .order('username', { ascending: true });
+      // 1. Process profiles
+      if (!profilesRes.error && profilesRes.data) {
+        profilesData = profilesRes.data as Profile[];
+        setProfilesList(profilesData);
+      }
 
-        if (!profilesErr && profiles) {
-          profilesData = profiles;
-          setProfilesList(profiles);
-        }
-
-        const lastChutiSync = await getSyncTimestamp('chuti');
+      // 2. Process admin chuti records (with delta sync & date sorting)
+      if (isAdminOrSupervisor) {
         if (lastChutiSync) {
-          const { data: deltaRecords, error } = await supabase
-            .from('chuti')
-            .select(`
-              *,
-              profiles (username)
-            `)
-            .gte('updated_at', lastChutiSync)
-            .order('date', { ascending: false });
+          if (!adminChutiRes.error && adminChutiRes.data) {
+            const deltaRecords = adminChutiRes.data as ChutiRecordWithProfile[];
+            if (deltaRecords.length > 0) {
+              const deletedIds = deltaRecords.filter((r) => r.deleted_at).map((r) => r.id);
+              const activeDelta = deltaRecords.filter((r) => !r.deleted_at);
 
-          if (!error && deltaRecords && deltaRecords.length > 0) {
-            const deletedIds = deltaRecords.filter(r => r.deleted_at).map(r => r.id);
-            const activeDelta = deltaRecords.filter(r => !r.deleted_at);
+              if (activeDelta.length > 0) await mergeCacheData('chuti_cache', activeDelta);
+              if (deletedIds.length > 0) await removeCacheItems('chuti_cache', deletedIds);
 
-            if (activeDelta.length > 0) await mergeCacheData('chuti_cache', activeDelta);
-            if (deletedIds.length > 0) await removeCacheItems('chuti_cache', deletedIds);
-
-            const fullCachedChuti = await getCacheData('chuti_cache');
-            setAdminRecords(fullCachedChuti as ChutiRecordWithProfile[]);
-            adminRecordsData = fullCachedChuti as ChutiRecordWithProfile[];
-          } else if (!error) {
-            const fullCachedChuti = await getCacheData('chuti_cache');
-            if (fullCachedChuti.length > 0) {
-              setAdminRecords(fullCachedChuti as ChutiRecordWithProfile[]);
-              adminRecordsData = fullCachedChuti as ChutiRecordWithProfile[];
+              const fullCachedChuti = sortRecordsByDateDesc(
+                await getCacheData<ChutiRecordWithProfile>('chuti_cache')
+              );
+              setAdminRecords(fullCachedChuti);
+              adminRecordsData = fullCachedChuti;
+            } else {
+              const fullCachedChuti = sortRecordsByDateDesc(
+                await getCacheData<ChutiRecordWithProfile>('chuti_cache')
+              );
+              if (fullCachedChuti.length > 0) {
+                setAdminRecords(fullCachedChuti);
+                adminRecordsData = fullCachedChuti;
+              }
             }
-          } else if (error) {
-            console.error('Delta fetch failed, falling back to full fetch:', error);
+          } else if (adminChutiRes.error) {
+            console.error('Delta fetch failed, falling back to full fetch:', adminChutiRes.error);
             const { data: records, error: fullErr } = await supabase
               .from('chuti')
-              .select(`*, profiles (username)`)
+              .select('*, profiles (username)')
               .is('deleted_at', null)
               .order('date', { ascending: false });
             if (!fullErr && records) {
-              setAdminRecords(records);
-              adminRecordsData = records;
+              const typedRecords = records as ChutiRecordWithProfile[];
+              setAdminRecords(typedRecords);
+              adminRecordsData = typedRecords;
             }
           }
-        } else {
-          const { data: records, error } = await supabase
-            .from('chuti')
-            .select(`
-              *,
-              profiles (username)
-            `)
-            .is('deleted_at', null)
-            .order('date', { ascending: false });
-
-          if (!error && records) {
-            setAdminRecords(records);
-            adminRecordsData = records;
-          }
-        }
-      } else {
-        // For normal users, fetch only supervisor list
-        const { data: supervisors, error: profilesErr } = await supabase
-          .from('profiles')
-          .select('id, username, role, full_name')
-          .eq('role', 'supervisor')
-          .order('username', { ascending: true });
-
-        if (!profilesErr && supervisors) {
-          profilesData = supervisors as any[];
-          setProfilesList(supervisors as any[]);
+        } else if (!adminChutiRes.error && adminChutiRes.data) {
+          const typedRecords = adminChutiRes.data as ChutiRecordWithProfile[];
+          setAdminRecords(typedRecords);
+          adminRecordsData = typedRecords;
         }
       }
 
-      // 2. Fetch logged-in user records
-      const lastUserChutiSync = await getSyncTimestamp('chuti_user');
+      // 3. Process logged-in user records (with delta sync & date sorting)
       if (lastUserChutiSync) {
-        const { data: deltaRecords, error } = await supabase
-          .from('chuti')
-          .select('*')
-          .eq('user_id', sessionUser.id)
-          .gte('updated_at', lastUserChutiSync)
-          .order('date', { ascending: false });
+        if (!userChutiRes.error && userChutiRes.data) {
+          const deltaRecords = userChutiRes.data as ChutiRecord[];
+          if (deltaRecords.length > 0) {
+            const deletedIds = deltaRecords
+              .filter((r) => r.deleted_at && r.id)
+              .map((r) => r.id as string);
+            const cachedUserChuti = (await getCacheData<ChutiRecord>('chuti_cache')).filter(
+              (r) => r.user_id === sessionUser.id
+            );
+            const mergedMap = new Map(cachedUserChuti.map((r) => [r.id, r]));
+            deltaRecords.forEach((r) => {
+              if (r.deleted_at) {
+                mergedMap.delete(r.id);
+              } else {
+                mergedMap.set(r.id, r);
+              }
+            });
+            const mergedUserRecords = sortRecordsByDateDesc(Array.from(mergedMap.values()));
+            setUserRecords(mergedUserRecords);
+            userRecordsData = mergedUserRecords;
 
-        if (!error && deltaRecords && deltaRecords.length > 0) {
-          const deletedIds = new Set(deltaRecords.filter(r => r.deleted_at).map(r => r.id));
-          const cachedUserChuti = (await getCacheData('chuti_cache')).filter(r => r.user_id === sessionUser.id);
-          const mergedMap = new Map(cachedUserChuti.map(r => [r.id, r]));
-          deltaRecords.forEach(r => {
-            if (r.deleted_at) {
-              mergedMap.delete(r.id);
-            } else {
-              mergedMap.set(r.id, r);
+            if (deletedIds.length > 0) await removeCacheItems('chuti_cache', deletedIds);
+          } else {
+            const cachedUserChuti = sortRecordsByDateDesc(
+              (await getCacheData<ChutiRecord>('chuti_cache')).filter(
+                (r) => r.user_id === sessionUser.id
+              )
+            );
+            if (cachedUserChuti.length > 0) {
+              setUserRecords(cachedUserChuti);
+              userRecordsData = cachedUserChuti;
             }
-          });
-          const mergedUserRecords = Array.from(mergedMap.values());
-          setUserRecords(mergedUserRecords);
-          userRecordsData = mergedUserRecords;
-
-          if (deletedIds.size > 0) await removeCacheItems('chuti_cache', Array.from(deletedIds));
-        } else if (!error) {
-          const cachedUserChuti = (await getCacheData('chuti_cache')).filter(r => r.user_id === sessionUser.id);
-          if (cachedUserChuti.length > 0) {
-            setUserRecords(cachedUserChuti);
-            userRecordsData = cachedUserChuti;
           }
-        } else if (error) {
-          console.error('User delta fetch failed, falling back to full fetch:', error);
+        } else if (userChutiRes.error) {
+          console.error('User delta fetch failed, falling back to full fetch:', userChutiRes.error);
           const { data: records, error: fullErr } = await supabase
             .from('chuti')
             .select('*')
@@ -278,89 +344,42 @@ export const useDashboardData = () => {
             .is('deleted_at', null)
             .order('date', { ascending: false });
           if (!fullErr && records) {
-            setUserRecords(records);
-            userRecordsData = records;
+            const typedRecords = records as ChutiRecord[];
+            setUserRecords(typedRecords);
+            userRecordsData = typedRecords;
           }
         }
-      } else {
-        const { data: records, error } = await supabase
-          .from('chuti')
-          .select('*')
-          .eq('user_id', sessionUser.id)
-          .is('deleted_at', null)
-          .order('date', { ascending: false });
-
-        if (!error && records) {
-          setUserRecords(records);
-          userRecordsData = records;
-        }
+      } else if (!userChutiRes.error && userChutiRes.data) {
+        const typedRecords = userChutiRes.data as ChutiRecord[];
+        setUserRecords(typedRecords);
+        userRecordsData = typedRecords;
       }
 
-      // 3. Fetch Govt Holiday Responses and settlements
-      if (profile.role === 'admin' || profile.role === 'supervisor') {
-        const { data: responses, error: respError } = await supabase
-          .from('govt_holiday_responses')
-          .select(`
-            *,
-            profiles (full_name, username)
-          `)
-          .order('created_at', { ascending: false });
-        if (!respError && responses) {
-          setHolidayResponses(responses);
-          responsesData = responses;
-        }
-
-        const { data: settlements, error: settError } = await supabase
-          .from('leave_settlements')
-          .select(`
-            *,
-            profiles!leave_settlements_user_id_fkey (full_name, username)
-          `)
-          .order('created_at', { ascending: false });
-        if (!settError && settlements) {
-          setLeaveSettlements(settlements);
-          settlementsData = settlements;
-        }
-      } else {
-        const { data: responses, error: respError } = await supabase
-          .from('govt_holiday_responses')
-          .select('*')
-          .eq('user_id', sessionUser.id)
-          .order('created_at', { ascending: false });
-        if (!respError && responses) {
-          setHolidayResponses(responses);
-          responsesData = responses;
-        }
-
-        const { data: settlements, error: settError } = await supabase
-          .from('leave_settlements')
-          .select('*')
-          .eq('user_id', sessionUser.id)
-          .order('created_at', { ascending: false });
-        if (!settError && settlements) {
-          setLeaveSettlements(settlements);
-          settlementsData = settlements;
-        }
+      // 4. Process Govt Holiday Responses and Settlements
+      if (!responsesRes.error && responsesRes.data) {
+        responsesData = responsesRes.data as GovtHolidayResponse[];
+        setHolidayResponses(responsesData);
       }
 
-      // 4. Asynchronously merge fetched data into IndexedDB cache (non-destructive upsert)
+      if (!settlementsRes.error && settlementsRes.data) {
+        settlementsData = settlementsRes.data as LeaveSettlement[];
+        setLeaveSettlements(settlementsData);
+      }
+
+      // 5. Asynchronously merge fetched data into IndexedDB cache (non-destructive upsert)
       try {
         if (profilesData.length > 0) {
           await mergeCacheData('profiles_cache', profilesData);
         }
 
         // Cache chuti records (merge-based since we use delta sync)
-        const recordsToCache = (profile.role === 'admin' || profile.role === 'supervisor')
-          ? adminRecordsData
-          : userRecordsData;
+        const recordsToCache = isAdminOrSupervisor ? adminRecordsData : userRecordsData;
         if (recordsToCache.length > 0) {
           await mergeCacheData('chuti_cache', recordsToCache);
         }
 
-        if (profile.role === 'admin' || profile.role === 'supervisor') {
-          if (adminRecordsData.length > 0) {
-            await setSyncTimestamp('chuti', syncStartedAt);
-          }
+        if (isAdminOrSupervisor && adminRecordsData.length > 0) {
+          await setSyncTimestamp('chuti', syncStartedAt);
         }
         if (userRecordsData.length > 0) {
           await setSyncTimestamp('chuti_user', syncStartedAt);
@@ -378,24 +397,26 @@ export const useDashboardData = () => {
         await setSyncTimestamp('profiles', syncStartedAt);
 
         // Store current globalSettings to cache if they are derived
-        const currentGlobalSettings = (profile.role === 'admin' || profile.role === 'supervisor')
-          ? getGlobalSettingsFromProfile(profilesData.find(p => p.role === 'admin') || profile)
+        const currentGlobalSettings = isAdminOrSupervisor
+          ? getGlobalSettingsFromProfile(profilesData.find((p) => p.role === 'admin') || profile)
           : getGlobalSettingsFromProfile(profile);
         await setGlobalSettingsCache(currentGlobalSettings);
 
-        // TTL: Purge chuti records older than 2 years from cache
-        try {
-          const purgedCount = await purgeStaleCacheData('chuti_cache', 'date', 730);
-          if (purgedCount > 0) {
-            console.log(`TTL: Purged ${purgedCount} stale chuti records (>2 years old) from cache.`);
+        // TTL: Purge chuti records older than 2 years from cache (once per session)
+        if (!hasPurgedStaleCacheRef.current) {
+          hasPurgedStaleCacheRef.current = true;
+          try {
+            const purgedCount = await purgeStaleCacheData('chuti_cache', 'date', 730);
+            if (purgedCount > 0) {
+              console.log(`TTL: Purged ${purgedCount} stale chuti records (>2 years old) from cache.`);
+            }
+          } catch (ttlErr) {
+            console.error('TTL purge failed (non-critical):', ttlErr);
           }
-        } catch (ttlErr) {
-          console.error('TTL purge failed (non-critical):', ttlErr);
         }
       } catch (cacheErr) {
         console.error('Failed to update IndexedDB cache:', cacheErr);
       }
-
     } catch (err) {
       console.error('Error fetching online records:', err);
     } finally {
@@ -406,7 +427,7 @@ export const useDashboardData = () => {
   const handleSaveGlobalSettings = useCallback(async (newSettings: GlobalSettings, options?: { silent?: boolean }) => {
     if (!profile) return false;
     const hasGlobalSettingsColumn = 'global_settings' in profile;
-    const updates: any = {};
+    const updates: Record<string, unknown> = {};
     if (hasGlobalSettingsColumn) {
       updates.global_settings = newSettings;
     } else {
@@ -414,8 +435,8 @@ export const useDashboardData = () => {
     }
 
     // Compare old and new government holidays to detect newly added ones
-    const oldHolidays = (globalSettings.govt_holidays || []).map((h: any) => parseHolidayItem(h));
-    const newHolidays = (newSettings.govt_holidays || []).map((h: any) => parseHolidayItem(h));
+    const oldHolidays = (globalSettings.govt_holidays || []).map((h) => parseHolidayItem(h));
+    const newHolidays = (newSettings.govt_holidays || []).map((h) => parseHolidayItem(h));
     const oldDates = new Set(oldHolidays.map(h => h.date));
     const addedHolidays = newHolidays.filter(h => h.date && !oldDates.has(h.date));
 
@@ -488,7 +509,7 @@ export const useDashboardData = () => {
     }
 
     return true;
-  }, [profile, globalSettings.govt_holidays, profilesList, fetchRecords]);
+  }, [profile, globalSettings.govt_holidays, profilesList, fetchRecords, setMessage]);
 
   const handleSaveHolidayResponse = useCallback(async (holidayDate: string, holidayName: string, response: 'paid' | 'reserve') => {
     if (!sessionUser) return false;
@@ -531,7 +552,7 @@ export const useDashboardData = () => {
     setLoading(false);
     fetchRecords();
     return true;
-  }, [sessionUser, profile, fetchRecords]);
+  }, [sessionUser, profile, fetchRecords, setMessage]);
 
   const handleAdminUpdateHolidayResponse = useCallback(async (targetUserId: string, holidayDate: string, holidayName: string, response: 'paid' | 'reserve') => {
     if (!profile || profile.role !== 'admin') return false;
@@ -575,27 +596,26 @@ export const useDashboardData = () => {
       try {
         const selectedYear = holidayDate.substring(0, 4);
 
-        // Fetch new reserved count
-        const { data: activeReserveResponses } = await supabase
-          .from('govt_holiday_responses')
-          .select('*')
-          .eq('user_id', targetUserId)
-          .eq('response', 'reserve');
+        const [{ data: activeReserveResponses }, { data: userLeaves }] = await Promise.all([
+          supabase
+            .from('govt_holiday_responses')
+            .select('*')
+            .eq('user_id', targetUserId)
+            .eq('response', 'reserve'),
+          supabase
+            .from('chuti')
+            .select('*')
+            .eq('user_id', targetUserId)
+            .eq('leave_type', 'Full Leave')
+            .eq('adjustment', true)
+            .gte('date', `${selectedYear}-01-01`)
+            .lte('date', `${selectedYear}-12-31`)
+            .is('deleted_at', null),
+        ]);
 
         const newReservedCount = (activeReserveResponses || []).filter(
           r => r.holiday_date.substring(0, 4) === selectedYear
         ).length;
-
-        // Fetch user's adjusted full leaves in the same year
-        const { data: userLeaves } = await supabase
-          .from('chuti')
-          .select('*')
-          .eq('user_id', targetUserId)
-          .eq('leave_type', 'Full Leave')
-          .eq('adjustment', true)
-          .gte('date', `${selectedYear}-01-01`)
-          .lte('date', `${selectedYear}-12-31`)
-          .is('deleted_at', null);
 
         const govtHolidayLeaves = (userLeaves || []).filter(r =>
           r.comment?.includes("Govt Holiday") || r.reserve_holiday === "Govt Holiday"
@@ -608,20 +628,22 @@ export const useDashboardData = () => {
           govtHolidayLeaves.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
           const leavesToUnadjust = govtHolidayLeaves.slice(0, excessCount);
 
-          for (const leaf of leavesToUnadjust) {
-            let cleanComment = leaf.comment || '';
-            // Clean prefix "Adjusted: Govt Holiday | "
-            cleanComment = cleanComment.replace(/Adjusted:\s*Govt Holiday(?:\s*\|\s*)?/g, '').trim();
+          await Promise.all(
+            leavesToUnadjust.map((leaf) => {
+              const cleanComment = (leaf.comment || '')
+                .replace(/Adjusted:\s*Govt Holiday(?:\s*\|\s*)?/g, '')
+                .trim();
 
-            await supabase
-              .from('chuti')
-              .update({
-                adjustment: false,
-                reserve_holiday: null,
-                comment: cleanComment || null
-              })
-              .eq('id', leaf.id);
-          }
+              return supabase
+                .from('chuti')
+                .update({
+                  adjustment: false,
+                  reserve_holiday: null,
+                  comment: cleanComment || null
+                })
+                .eq('id', leaf.id);
+            })
+          );
         }
       } catch (unadjustErr) {
         console.error('Error auto-unadjusting leaves:', unadjustErr);
@@ -640,24 +662,10 @@ export const useDashboardData = () => {
     setLoading(false);
     fetchRecords();
     return true;
-  }, [profile, fetchRecords]);
+  }, [profile, fetchRecords, setMessage]);
 
   const handleSaveLeaveSettlementsBulk = useCallback(async (
-    settlementsList: Array<{
-      id?: string;
-      user_id: string;
-      year: string;
-      period: 'H1' | 'H2' | 'Instant';
-      leave_category: 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha' | 'Office Leave';
-      remaining_days: number;
-      action_type: 'carry_forward' | 'payment' | 'adjust_leave' | 'split';
-      status?: 'initiated' | 'responded' | 'processed';
-      processed_by?: string | null;
-      action_by?: string;
-      carry_forward_days?: number;
-      payment_days?: number;
-      adjust_leave_days?: number;
-    }>
+    settlementsList: SettlementUpsertInput[]
   ) => {
     try {
       setLoading(true);
@@ -858,18 +866,20 @@ export const useDashboardData = () => {
   }, []);
 
   // Theme toggle handler
-  const toggleTheme = () => {
-    const nextTheme = theme === 'dark' ? 'light' : 'dark';
-    setTheme(nextTheme);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('theme', nextTheme);
-    }
-    if (nextTheme === 'light') {
-      document.documentElement.classList.remove('dark');
-    } else {
-      document.documentElement.classList.add('dark');
-    }
-  };
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const nextTheme = prev === 'dark' ? 'light' : 'dark';
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('theme', nextTheme);
+      }
+      if (nextTheme === 'light') {
+        document.documentElement.classList.remove('dark');
+      } else {
+        document.documentElement.classList.add('dark');
+      }
+      return nextTheme;
+    });
+  }, []);
 
   // Modal visibility states
   const [showLeaveApprovalModal, setShowLeaveApprovalModal] = useState(false);
@@ -925,7 +935,7 @@ export const useDashboardData = () => {
         toast.error(c.reason, { duration: 8000, id: `conflict-${c.recordId}` });
       });
     }
-  }, [checkOfflineQueue, fetchRecords]);
+  }, [checkOfflineQueue, fetchRecords, setMessage]);
 
   // Auto Sync on Mount / Login
   useEffect(() => {
@@ -956,7 +966,7 @@ export const useDashboardData = () => {
         window.removeEventListener('offline', handleOffline);
       };
     }
-  }, [triggerAutoSync]);
+  }, [triggerAutoSync, setMessage]);
 
   // Listen for real-time updates from Supabase
   useEffect(() => {
@@ -967,8 +977,7 @@ export const useDashboardData = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'chuti' },
-        (payload) => {
-          console.log('Realtime chuti change received:', payload);
+        () => {
           fetchRecords();
         }
       )
@@ -980,9 +989,7 @@ export const useDashboardData = () => {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'profiles' },
         (payload) => {
-          console.log('Realtime profile change received:', payload);
           if (payload.eventType === 'DELETE' && payload.old && payload.old.id === sessionUser.id) {
-            console.log('Your profile has been deleted by admin. Logging out...');
             const handleForceLogout = async () => {
               try {
                 await supabase.auth.signOut();
@@ -998,7 +1005,7 @@ export const useDashboardData = () => {
             return;
           }
           if (payload.eventType === 'UPDATE' && payload.new && payload.new.id === sessionUser.id) {
-            setProfile(prev => prev ? { ...prev, ...payload.new } : (payload.new as Profile));
+            setProfile(prev => prev ? { ...prev, ...(payload.new as Partial<Profile>) } : (payload.new as Profile));
           }
           fetchRecords();
         }
@@ -1010,8 +1017,7 @@ export const useDashboardData = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'leave_settlements' },
-        (payload) => {
-          console.log('Realtime settlement change received:', payload);
+        () => {
           fetchRecords();
         }
       )
@@ -1026,61 +1032,56 @@ export const useDashboardData = () => {
 
   // Check Authentication and Fetch Profile on Mount and Auth Changes
   useEffect(() => {
-    const fetchSession = async (sessionParam?: any) => {
+    const recoverOfflineSession = async (): Promise<boolean> => {
+      if (typeof window === 'undefined' || navigator.onLine) return false;
+      try {
+        const cachedProfiles = await getCacheData<Profile>('profiles_cache');
+        if (cachedProfiles.length > 0) {
+          const cachedProfile = cachedProfiles[0];
+          setSessionUser({ id: cachedProfile.id } as SupabaseUser);
+          setProfile(cachedProfile);
+          setLoading(false);
+          return true;
+        }
+      } catch (cacheErr) {
+        console.error('Failed to recover from cache:', cacheErr);
+      }
+      return false;
+    };
+
+    const fetchSession = async (sessionParam?: Session | null) => {
       try {
         setLoading(true);
         let session = sessionParam;
         if (session === undefined) {
-          const getSessionPromise = supabase.auth.getSession();
-          const timeoutPromise = new Promise<any>((_, reject) =>
-            setTimeout(() => reject(new Error('Supabase session fetch timed out')), 4000)
-          );
-          const { data, error: sessionError } = await Promise.race([getSessionPromise, timeoutPromise]);
+          let timeoutId: ReturnType<typeof setTimeout> | undefined;
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            timeoutId = setTimeout(() => reject(new Error('Supabase session fetch timed out')), 4000);
+          });
+          let data: { session: Session | null } | null = null;
+          let sessionError: Error | null = null;
+          try {
+            const res = await Promise.race([supabase.auth.getSession(), timeoutPromise]);
+            data = res.data;
+            sessionError = res.error;
+          } finally {
+            if (timeoutId) clearTimeout(timeoutId);
+          }
 
           if (sessionError) {
             console.error('Supabase session fetch error:', sessionError);
-            // If offline, try to continue with cached profile instead of redirecting to login
-            if (typeof window !== 'undefined' && !navigator.onLine) {
-              console.log('Session error while offline, attempting cached profile recovery...');
-              try {
-                const cachedProfiles = await getCacheData('profiles_cache');
-                // Find any cached profile to use as the session user
-                if (cachedProfiles.length > 0) {
-                  const cachedProfile = cachedProfiles[0];
-                  setSessionUser({ id: cachedProfile.id } as any);
-                  setProfile(cachedProfile);
-                  setLoading(false);
-                  return;
-                }
-              } catch (cacheErr) {
-                console.error('Failed to recover from cache:', cacheErr);
-              }
-            }
+            if (await recoverOfflineSession()) return;
             setInitialFetchDone(false);
             setSessionUser(null);
             setProfile(null);
             setLoading(false);
             return;
           }
-          session = data?.session;
+          session = data?.session ?? null;
         }
 
         if (!session) {
-          // If offline and no session, try cache recovery
-          if (typeof window !== 'undefined' && !navigator.onLine) {
-            try {
-              const cachedProfiles = await getCacheData('profiles_cache');
-              if (cachedProfiles.length > 0) {
-                const cachedProfile = cachedProfiles[0];
-                setSessionUser({ id: cachedProfile.id } as any);
-                setProfile(cachedProfile);
-                setLoading(false);
-                return;
-              }
-            } catch (cacheErr) {
-              console.error('Failed to recover from cache:', cacheErr);
-            }
-          }
+          if (await recoverOfflineSession()) return;
           setInitialFetchDone(false);
           setSessionUser(null);
           setProfile(null);
@@ -1123,12 +1124,12 @@ export const useDashboardData = () => {
 
         const savedMode = localStorage.getItem('admin_mode_' + userId);
         if (savedMode === 'user' || savedMode === 'admin') {
-          setAdminActiveTab(savedMode as 'user' | 'admin');
+          setAdminActiveTab(savedMode);
         }
 
         // Fetch user profile
-        let userProfile = null;
-        let profileError = null;
+        let userProfile: Profile | null = null;
+        let profileError: unknown = null;
 
         if (typeof window !== 'undefined' && navigator.onLine) {
           try {
@@ -1137,7 +1138,7 @@ export const useDashboardData = () => {
               .select('*')
               .eq('id', session.user.id)
               .maybeSingle();
-            userProfile = data;
+            userProfile = (data as Profile | null) ?? null;
             profileError = error;
 
             if (!profileError && userProfile) {
@@ -1156,10 +1157,9 @@ export const useDashboardData = () => {
         // Fallback to cache if offline or query failed
         if (!userProfile) {
           try {
-            const cachedProfiles = await getCacheData('profiles_cache');
-            userProfile = cachedProfiles.find(p => p.id === session.user.id) || null;
+            const cachedProfiles = await getCacheData<Profile>('profiles_cache');
+            userProfile = cachedProfiles.find((p) => p.id === session.user.id) || null;
             if (userProfile) {
-              console.log('Successfully loaded profile from local cache offline:', userProfile);
               profileError = null; // Clear error since we got it from cache
             }
           } catch (cacheErr) {
@@ -1182,7 +1182,7 @@ export const useDashboardData = () => {
           return;
         }
 
-        setProfile(userProfile as Profile);
+        setProfile(userProfile);
 
         // Optimistically restore push preference from localStorage on reload
         const savedPref = localStorage.getItem('push_subscribed_pref_' + userId);
@@ -1201,22 +1201,7 @@ export const useDashboardData = () => {
         setLoading(false);
       } catch (err) {
         console.error('Fatal exception in fetchSession:', err);
-        // If offline, attempt to recover from cached profile instead of redirecting
-        if (typeof window !== 'undefined' && !navigator.onLine) {
-          try {
-            const cachedProfiles = await getCacheData('profiles_cache');
-            if (cachedProfiles.length > 0) {
-              const cachedProfile = cachedProfiles[0];
-              console.log('Recovered from cache after session timeout (offline):', cachedProfile.username);
-              setSessionUser({ id: cachedProfile.id } as any);
-              setProfile(cachedProfile);
-              setLoading(false);
-              return;
-            }
-          } catch (cacheErr) {
-            console.error('Cache recovery failed:', cacheErr);
-          }
-        }
+        if (await recoverOfflineSession()) return;
         setInitialFetchDone(false);
         setSessionUser(null);
         setProfile(null);
@@ -1228,7 +1213,6 @@ export const useDashboardData = () => {
 
     // Subscribe to auth state changes to detect login/logout in real-time
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('Real-time auth state changed:', event, session?.user?.id);
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         fetchSession(session);
       } else if (event === 'SIGNED_OUT') {

@@ -60,9 +60,13 @@ export const Navbar: React.FC<NavbarProps> = ({
   pendingPasswordResetRequestsCount = 0,
 }) => {
   const [showDownloadDropdown, setShowDownloadDropdown] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const links = useAppReleaseLinks();
-  const isDesktop = isTauriApp();
+
+  useEffect(() => {
+    setIsDesktop(isTauriApp());
+  }, []);
 
 
   useEffect(() => {

@@ -60,27 +60,31 @@ export const DateInput: React.FC<DateInputProps> = ({
     }
     
     setInputValue(formatted);
-    
+
+    if (val.length === 0) {
+      onChange('');
+      return;
+    }
+
     // Trigger onChange only when we have a full valid date
     if (val.length === 8) {
       const day = val.substring(0, 2);
       const month = val.substring(2, 4);
       const year = val.substring(4, 8);
-      
-      const ymd = `${year}-${month}-${day}`;
-      
-      // Basic check if date parse is valid (e.g. not 31-02-2026)
-      const parsed = Date.parse(ymd);
-      if (!isNaN(parsed)) {
-        // Also check if day/month match (to avoid Date.parse converting invalid days implicitly)
-        const dateObj = new Date(ymd);
-        if (
-          dateObj.getFullYear() === parseInt(year, 10) &&
-          dateObj.getMonth() + 1 === parseInt(month, 10) &&
-          dateObj.getDate() === parseInt(day, 10)
-        ) {
-          onChange(ymd);
-        }
+
+      const yearNum = parseInt(year, 10);
+      const monthNum = parseInt(month, 10);
+      const dayNum = parseInt(day, 10);
+
+      // Construct local date to avoid UTC offset shifting in negative/positive timezones
+      const dateObj = new Date(yearNum, monthNum - 1, dayNum);
+      if (
+        !Number.isNaN(dateObj.getTime()) &&
+        dateObj.getFullYear() === yearNum &&
+        dateObj.getMonth() + 1 === monthNum &&
+        dateObj.getDate() === dayNum
+      ) {
+        onChange(`${year}-${month}-${day}`);
       }
     }
   };

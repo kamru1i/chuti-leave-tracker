@@ -1,23 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
+import { isTauriApp } from '@/utils/apiUrlHelper';
 
 export default function PWARegister() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      // Detect if we are running inside Tauri
-      const isTauri = 
-        (window as any).__TAURI_INTERNALS__ !== undefined || 
-        window.location.protocol === 'tauri:' ||
-        window.location.hostname === 'tauri.localhost';
-
-      if (isTauri) {
+      if (isTauriApp()) {
         // Unregister any active service worker in Tauri environment to prevent caching/startup hangs
         if ('serviceWorker' in navigator) {
           navigator.serviceWorker.getRegistrations().then((registrations) => {
             for (const registration of registrations) {
               registration.unregister();
-              console.log('[Tauri] Unregistered active service worker to prevent loading hangs:', registration.scope);
             }
           }).catch((err) => {
             console.error('[Tauri] Error unregistering service workers:', err);

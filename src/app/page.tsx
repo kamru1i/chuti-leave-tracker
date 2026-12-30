@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { useRouter } from 'next/navigation';
 import { Navbar } from '@/components/Navbar';
@@ -11,7 +11,7 @@ import { DashboardProvider } from '@/contexts/DashboardContext';
 import { DashboardModals } from '@/components/DashboardModals';
 import LoginPage from '@/app/login/page';
 
-
+import { NotificationItem } from '@/types';
 import { useDashboardData } from '@/hooks/useDashboardData';
 import { useChutiOperations } from '@/hooks/useChutiOperations';
 import { useAdjustmentOperations } from '@/hooks/useAdjustmentOperations';
@@ -20,6 +20,32 @@ import { useDerivedState } from '@/hooks/useDerivedState';
 import { useExportOperations } from '@/hooks/useExportOperations';
 import { useModalHandlers } from '@/hooks/useModalHandlers';
 import { useDesktopNotifications } from '@/hooks/useDesktopNotifications';
+
+function DashboardSkeletonShell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex-1 min-h-screen flex flex-col bg-slate-955 relative overflow-hidden pb-12">
+      {/* Glow backgrounds */}
+      <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
+      <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
+
+      {/* Placeholder Navbar */}
+      <div className="w-full bg-slate-900/40 backdrop-blur-xl border-b border-slate-850 px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center animate-pulse">
+        <div className="flex items-center gap-3">
+          <div className="h-8 w-8 bg-slate-800 rounded-xl"></div>
+          <div className="h-4 w-32 bg-slate-800 rounded"></div>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="h-8 w-8 bg-slate-800 rounded-full"></div>
+        </div>
+      </div>
+
+      {/* Placeholder Main Content Area */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 w-full flex-1 flex flex-col gap-6">
+        {children}
+      </main>
+    </div>
+  );
+}
 
 export default function Dashboard() {
   const router = useRouter();
@@ -30,12 +56,7 @@ export default function Dashboard() {
     sessionUser,
     profile,
     setProfile,
-    isPushSubscribed,
-    setIsPushSubscribed,
-    isPushLoading,
-    setIsPushLoading,
     loading,
-
     submitting,
     setSubmitting,
     isOnline,
@@ -48,18 +69,14 @@ export default function Dashboard() {
     profilesList,
     setProfilesList,
     adminActiveTab,
-    setAdminActiveTab,
     viewingStaffId,
     setViewingStaffId,
     lastViewedTime,
     setLastViewedTime,
     theme,
     toggleTheme,
-    showLeaveApprovalModal,
     setShowLeaveApprovalModal,
-    showSupervisorApprovalModal,
     setShowSupervisorApprovalModal,
-    showUserNotificationsModal,
     setShowUserNotificationsModal,
     approvingIds,
     setApprovingIds,
@@ -140,7 +157,6 @@ export default function Dashboard() {
     lastViewedTime,
     holidayResponses,
     globalSettings,
-    loading,
     initialFetchDone,
     adminActiveTab,
     dismissedNotificationIds,
@@ -167,27 +183,28 @@ export default function Dashboard() {
   } = derivedState;
 
   // Dismiss currently visible notifications from the panel
-  const handleDismissNotifications = (type: 'user' | 'admin') => {
+  const handleDismissNotifications = useCallback((type: 'user' | 'admin') => {
     const listToDismiss = type === 'user' ? userNotificationsList : adminHolidayNotifications;
     if (!listToDismiss || listToDismiss.length === 0) return;
-    
+
     try {
       const stored = localStorage.getItem('dismissed_notifications');
-      const current = stored ? JSON.parse(stored) as Record<string, number> : {};
+      const current = stored ? (JSON.parse(stored) as Record<string, number>) : {};
       const now = Date.now();
-      
-      const newIds = new Set(dismissedNotificationIds);
-      listToDismiss.forEach((n: any) => {
-        current[n.id] = now;
-        newIds.add(n.id);
+
+      setDismissedNotificationIds((prev) => {
+        const newIds = new Set(prev);
+        listToDismiss.forEach((n: NotificationItem) => {
+          current[n.id] = now;
+          newIds.add(n.id);
+        });
+        localStorage.setItem('dismissed_notifications', JSON.stringify(current));
+        return newIds;
       });
-      
-      localStorage.setItem('dismissed_notifications', JSON.stringify(current));
-      setDismissedNotificationIds(newIds);
     } catch (e) {
       console.error('Failed to dismiss notifications:', e);
     }
-  };
+  }, [userNotificationsList, adminHolidayNotifications]);
 
   // Leave operations controller
   const chutiOps = useChutiOperations({
@@ -212,105 +229,7 @@ export default function Dashboard() {
     globalSettings,
   });
 
-  const {
-    // Add Leave
-    showAddLeaveModal,
-    setShowAddLeaveModal,
-    date,
-    setDate,
-    leaveType,
-    setLeaveType,
-    adjustment,
-    setAdjustment,
-    adjustmentCategory,
-    setAdjustmentCategory,
-    adjustShortLeave,
-    setAdjustShortLeave,
-    signInTime,
-    setSignInTime,
-    signOutTime,
-    setSignOutTime,
-    leaveHour,
-    setLeaveHour,
-    comment,
-    setComment,
-    selectedSupervisors,
-    setSelectedSupervisors,
-    bulkDates,
-    bulkAdjustments,
-    handleAddBulkDate,
-    handleUpdateBulkDate,
-    handleUpdateBulkAdjustment,
-    handleRemoveBulkDate,
-    handleSubmit,
-
-    // Delete
-    showDeleteModal,
-    setShowDeleteModal,
-    recordToDelete,
-    setRecordToDelete,
-    deletingRecord,
-    triggerDeleteRecord,
-    handleConfirmDelete,
-
-    // User Revision
-    showUserRevisionModal,
-    setShowUserRevisionModal,
-    revisionRecord,
-    setRevisionRecord,
-    revisionDate,
-    setRevisionDate,
-    revisionLeaveType,
-    setRevisionLeaveType,
-    revisionAdjustment,
-    setRevisionAdjustment,
-    revisionAdjustShortLeave,
-    setRevisionAdjustShortLeave,
-    revisionSignInTime,
-    setRevisionSignInTime,
-    revisionSignOutTime,
-    setRevisionSignOutTime,
-    revisionLeaveHour,
-    setRevisionLeaveHour,
-    revisionComment,
-    setRevisionComment,
-    handleUserSubmitRevision,
-
-    // Admin Edit
-    showAdminEditModal,
-    setShowAdminEditModal,
-    adminEditRecord,
-    adminEditDate,
-    setAdminEditDate,
-    adminEditLeaveType,
-    setAdminEditLeaveType,
-    adminEditSignInTime,
-    setAdminEditSignInTime,
-    adminEditSignOutTime,
-    setAdminEditSignOutTime,
-    adminEditLeaveHour,
-    setAdminEditLeaveHour,
-    adminEditAdjustment,
-    setAdminEditAdjustment,
-    adminEditAdjustShortLeave,
-    setAdminEditAdjustShortLeave,
-    adminEditComment,
-    setAdminEditComment,
-    handleAdminSaveEdit,
-
-    // Approvals
-    handleSupervisorApproveChuti,
-    handleApproveChutiRequest,
-
-    // Revision prompt
-    showRevisionPromptModal,
-    setShowRevisionPromptModal,
-    submittingRevision,
-    setRevisionPromptChutiId,
-    revisionPromptText,
-    setRevisionPromptText,
-    submitRevisionWithReason,
-  } = chutiOps;
+  const { triggerDeleteRecord } = chutiOps;
 
   // Adjustment operations controller
   const adjustmentOps = useAdjustmentOperations({
@@ -327,25 +246,7 @@ export default function Dashboard() {
     setApprovedIds,
   });
 
-  const {
-    showAdjustmentModal,
-    setShowAdjustmentModal,
-    adjustmentRecord,
-    setAdjustmentRecord,
-    adjustmentType,
-    setAdjustmentType,
-    partialAdjustmentTime,
-    setPartialAdjustmentTime,
-    setAdjustShortLeaveOption,
-    showCancelAdjustmentModal,
-    setShowCancelAdjustmentModal,
-    cancelAdjustmentRecord,
-    setCancelAdjustmentRecord,
-    handleToggleAdjustmentClick,
-    handleConfirmCancelAdjustment,
-    handleSaveAdjustment,
-    handleApproveReserveAdjustment,
-  } = adjustmentOps;
+  const { handleToggleAdjustmentClick } = adjustmentOps;
 
   // Admin & Staff operations controller
   const adminStaffOps = useAdminStaffOperations({
@@ -363,118 +264,8 @@ export default function Dashboard() {
   });
 
   const {
-    showWelcomePopup,
-    setShowWelcomePopup,
-    showFirstTimePasswordModal,
-    showOnboardingModal,
-    firstTimePassword,
-    setFirstTimePassword,
-    firstTimeConfirmPassword,
-    setFirstTimeConfirmPassword,
-    firstTimePasswordSubmitting,
-    firstTimePasswordError,
-
-    handleFirstTimeSetupSubmit,
-
-    setupFullName,
-    setSetupFullName,
-    setupUsername,
-    setupWorkingHours,
-    setSetupWorkingHours,
-    setupBreakTime,
-    setSetupBreakTime,
-    setupJobRole,
-    setSetupJobRole,
-    setupSignInTime,
-    setSetupSignInTime,
-    setupSignOutTime,
-    setSetupSignOutTime,
-    setupSubmitting,
-    setupError,
-    handleSetupSubmit,
-
-    showCreateUserModal,
     setShowCreateUserModal,
-    setNewStaffPassword,
-    setNewStaffConfirmPassword,
-    newStaffUsername,
-    setNewStaffUsername,
-    newStaffRole,
-    setNewStaffRole,
-    newStaffNeedsApproval,
-    setNewStaffNeedsApproval,
-    newStaffAllowReserve,
-    setNewStaffAllowReserve,
-    newStaffAllowOvertime,
-    setNewStaffAllowOvertime,
-    creatingUser,
-    handleCreateNewUser,
-
-    showCredentialsModal,
-    setShowCredentialsModal,
-    credTargetUserId,
-    setCredTargetUserId,
-    credNewUsername,
-    setCredNewUsername,
-    credNewPassword,
-    setCredNewPassword,
-    credConfirmPassword,
-    setCredConfirmPassword,
-    updatingCredentials,
-    handleUpdateCredentials,
-
-    showDeleteUserModal,
-    setShowDeleteUserModal,
-    deleteTargetUser,
-    setDeleteTargetUser,
-    deletingUser,
-    handleDeleteUser,
-
-    showProfileSettingsModal,
-    setShowProfileSettingsModal,
-    editingStaffProfileId,
-    setEditingStaffProfileId,
-    isCodenameEditable,
-    setIsCodenameEditable,
-    editUsername,
-    setEditUsername,
-    editFullName,
-    setEditFullName,
-    editJobRole,
-    setEditJobRole,
-    editWorkingHours,
-    setEditWorkingHours,
-    editBreakTime,
-    setEditBreakTime,
-    profileSignInTime,
-    setProfileSignInTime,
-    profileSignOutTime,
-    setProfileSignOutTime,
-    editNeedsApproval,
-    setEditNeedsApproval,
-    editAllowReserve,
-    setEditAllowReserve,
-    editAllowOvertime,
-    setEditAllowOvertime,
-    editEligibleOfficeLeave,
-    setEditEligibleOfficeLeave,
-    editEligibleGovtHoliday,
-    setEditEligibleGovtHoliday,
-    isEditRequestMode,
-    setIsEditRequestMode,
-    setEditMaxFullLeaves,
-    newStaffEligibleOfficeLeave,
-    setNewStaffEligibleOfficeLeave,
-    newStaffEligibleGovtHoliday,
-    setNewStaffEligibleGovtHoliday,
-
-    handleUpdateSettings,
-    handleApproveProfileChangeRequest,
     handleConvertShortLeaveToFullLeave,
-    newStaffSupervisorIds,
-    setNewStaffSupervisorIds,
-    editSupervisorIds,
-    setEditSupervisorIds,
   } = adminStaffOps;
 
   // Export operations
@@ -505,55 +296,55 @@ export default function Dashboard() {
   const modalHandlers = useModalHandlers({
     profile,
     adminActiveTab,
-    setRevisionRecord,
-    setRevisionDate,
-    setRevisionLeaveType,
-    setRevisionAdjustment,
-    setRevisionAdjustShortLeave,
-    setRevisionSignInTime,
-    setRevisionSignOutTime,
-    setRevisionLeaveHour,
-    setRevisionComment,
-    setShowUserRevisionModal,
+    setRevisionRecord: chutiOps.setRevisionRecord,
+    setRevisionDate: chutiOps.setRevisionDate,
+    setRevisionLeaveType: chutiOps.setRevisionLeaveType,
+    setRevisionAdjustment: chutiOps.setRevisionAdjustment,
+    setRevisionAdjustShortLeave: chutiOps.setRevisionAdjustShortLeave,
+    setRevisionSignInTime: chutiOps.setRevisionSignInTime,
+    setRevisionSignOutTime: chutiOps.setRevisionSignOutTime,
+    setRevisionLeaveHour: chutiOps.setRevisionLeaveHour,
+    setRevisionComment: chutiOps.setRevisionComment,
+    setShowUserRevisionModal: chutiOps.setShowUserRevisionModal,
     setAdminEditRecord: chutiOps.setAdminEditRecord,
-    setAdminEditDate,
-    setAdminEditLeaveType,
-    setAdminEditAdjustment,
-    setAdminEditAdjustShortLeave,
-    setAdminEditSignInTime,
-    setAdminEditSignOutTime,
-    setAdminEditLeaveHour,
-    setAdminEditComment,
-    setShowAdminEditModal,
-    setComment,
-    setAdjustShortLeave,
-    setDate,
-    setShowAddLeaveModal,
-    setSelectedSupervisors,
-    setEditingStaffProfileId,
-    setEditUsername,
-    setIsCodenameEditable,
-    setShowProfileSettingsModal,
-    setIsEditRequestMode,
-    setEditFullName,
-    setEditWorkingHours,
-    setProfileSignInTime,
-    setProfileSignOutTime,
-    setEditBreakTime,
-    setEditJobRole,
-    setEditNeedsApproval,
-    setEditAllowReserve,
-    setEditAllowOvertime,
-    setEditEligibleOfficeLeave,
-    setEditEligibleGovtHoliday,
-    setEditMaxFullLeaves,
-    setEditSupervisorIds,
-    setCredTargetUserId,
-    setCredNewUsername,
-    setCredNewPassword,
-    setShowCredentialsModal,
-    setDeleteTargetUser,
-    setShowDeleteUserModal,
+    setAdminEditDate: chutiOps.setAdminEditDate,
+    setAdminEditLeaveType: chutiOps.setAdminEditLeaveType,
+    setAdminEditAdjustment: chutiOps.setAdminEditAdjustment,
+    setAdminEditAdjustShortLeave: chutiOps.setAdminEditAdjustShortLeave,
+    setAdminEditSignInTime: chutiOps.setAdminEditSignInTime,
+    setAdminEditSignOutTime: chutiOps.setAdminEditSignOutTime,
+    setAdminEditLeaveHour: chutiOps.setAdminEditLeaveHour,
+    setAdminEditComment: chutiOps.setAdminEditComment,
+    setShowAdminEditModal: chutiOps.setShowAdminEditModal,
+    setComment: chutiOps.setComment,
+    setAdjustShortLeave: chutiOps.setAdjustShortLeave,
+    setDate: chutiOps.setDate,
+    setShowAddLeaveModal: chutiOps.setShowAddLeaveModal,
+    setSelectedSupervisors: chutiOps.setSelectedSupervisors,
+    setEditingStaffProfileId: adminStaffOps.setEditingStaffProfileId,
+    setEditUsername: adminStaffOps.setEditUsername,
+    setIsCodenameEditable: adminStaffOps.setIsCodenameEditable,
+    setShowProfileSettingsModal: adminStaffOps.setShowProfileSettingsModal,
+    setIsEditRequestMode: adminStaffOps.setIsEditRequestMode,
+    setEditFullName: adminStaffOps.setEditFullName,
+    setEditWorkingHours: adminStaffOps.setEditWorkingHours,
+    setProfileSignInTime: adminStaffOps.setProfileSignInTime,
+    setProfileSignOutTime: adminStaffOps.setProfileSignOutTime,
+    setEditBreakTime: adminStaffOps.setEditBreakTime,
+    setEditJobRole: adminStaffOps.setEditJobRole,
+    setEditNeedsApproval: adminStaffOps.setEditNeedsApproval,
+    setEditAllowReserve: adminStaffOps.setEditAllowReserve,
+    setEditAllowOvertime: adminStaffOps.setEditAllowOvertime,
+    setEditEligibleOfficeLeave: adminStaffOps.setEditEligibleOfficeLeave,
+    setEditEligibleGovtHoliday: adminStaffOps.setEditEligibleGovtHoliday,
+    setEditMaxFullLeaves: adminStaffOps.setEditMaxFullLeaves,
+    setEditSupervisorIds: adminStaffOps.setEditSupervisorIds,
+    setCredTargetUserId: adminStaffOps.setCredTargetUserId,
+    setCredNewUsername: adminStaffOps.setCredNewUsername,
+    setCredNewPassword: adminStaffOps.setCredNewPassword,
+    setShowCredentialsModal: adminStaffOps.setShowCredentialsModal,
+    setDeleteTargetUser: adminStaffOps.setDeleteTargetUser,
+    setShowDeleteUserModal: adminStaffOps.setShowDeleteUserModal,
     setShowUserNotificationsModal,
     setShowLeaveApprovalModal,
     setShowSupervisorApprovalModal,
@@ -573,19 +364,33 @@ export default function Dashboard() {
     handleResetFilters,
   } = modalHandlers;
 
-  const contextValue = {
-    dashboardData,
-    derivedState,
-    chutiOps: {
-      ...chutiOps,
+  const contextValue = useMemo(
+    () => ({
+      dashboardData,
+      derivedState,
+      chutiOps: {
+        ...chutiOps,
+        showAdminAddLeaveModal,
+        setShowAdminAddLeaveModal,
+      },
+      adjustmentOps,
+      adminStaffOps,
+      exportOps,
+      modalHandlers,
+      handleDismissNotifications,
+    }),
+    [
+      dashboardData,
+      derivedState,
+      chutiOps,
       showAdminAddLeaveModal,
-      setShowAdminAddLeaveModal
-    },
-    adjustmentOps,
-    adminStaffOps,
-    exportOps,
-    modalHandlers
-  };
+      adjustmentOps,
+      adminStaffOps,
+      exportOps,
+      modalHandlers,
+      handleDismissNotifications,
+    ]
+  );
 
   if (!sessionUser && !loading) {
     return <LoginPage />;
@@ -644,93 +449,21 @@ export default function Dashboard() {
       );
     }
 
-    if (profile && profile.role === 'admin') {
-      if (viewingStaffId) {
-        return (
-          <div className="flex-1 min-h-screen flex flex-col bg-slate-955 relative overflow-hidden pb-12">
-            {/* Glow backgrounds */}
-            <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-            <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-
-            {/* Placeholder Navbar */}
-            <div className="w-full bg-slate-900/40 backdrop-blur-xl border-b border-slate-850 px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center animate-pulse">
-              <div className="flex items-center gap-3">
-                <div className="h-8 w-8 bg-slate-800 rounded-xl"></div>
-                <div className="h-4 w-32 bg-slate-800 rounded"></div>
-              </div>
-              <div className="flex items-center gap-4">
-                <div className="h-8 w-8 bg-slate-800 rounded-full"></div>
-              </div>
-            </div>
-
-            {/* Placeholder Main Content Area for Staff Details */}
-            <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 w-full flex-1 flex flex-col gap-6">
-              {/* Mock Profile Header */}
-              <SkeletonLoader variant="profile-header" />
-
-              {/* Mock Stats Grid */}
-              <SkeletonLoader variant="stats" cards={4} />
-
-              {/* Mock Records Table */}
-              <SkeletonLoader variant="leaves-table" rows={5} />
-            </main>
-          </div>
-        );
-      }
-
+    if (profile && profile.role === 'admin' && !viewingStaffId) {
       return (
-        <div className="flex-1 min-h-screen flex flex-col bg-slate-955 relative overflow-hidden pb-12">
-          {/* Glow backgrounds */}
-          <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-          <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-
-          {/* Placeholder Navbar */}
-          <div className="w-full bg-slate-900/40 backdrop-blur-xl border-b border-slate-850 px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center animate-pulse">
-            <div className="flex items-center gap-3">
-              <div className="h-8 w-8 bg-slate-800 rounded-xl"></div>
-              <div className="h-4 w-32 bg-slate-800 rounded"></div>
-            </div>
-            <div className="flex items-center gap-4">
-              <div className="h-8 w-8 bg-slate-800 rounded-full"></div>
-            </div>
-          </div>
-
-          {/* Placeholder Main Content Area */}
-          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 w-full flex-1 flex flex-col gap-6">
-            {/* Mock Stats Grid */}
-            <SkeletonLoader variant="stats" cards={3} />
-
-            {/* Mock Records Table */}
-            <SkeletonLoader variant="staff-table" rows={6} />
-          </main>
-        </div>
+        <DashboardSkeletonShell>
+          <SkeletonLoader variant="stats" cards={3} />
+          <SkeletonLoader variant="staff-table" rows={6} />
+        </DashboardSkeletonShell>
       );
     }
 
     return (
-      <div className="flex-1 min-h-screen flex flex-col bg-slate-955 relative overflow-hidden pb-12">
-        {/* Glow backgrounds */}
-        <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-        <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-orange-900/10 blur-[120px] pointer-events-none" />
-
-        {/* Placeholder Navbar */}
-        <div className="w-full bg-slate-900/40 backdrop-blur-xl border-b border-slate-850 px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center animate-pulse">
-          <div className="flex items-center gap-3">
-            <div className="h-8 w-8 bg-slate-800 rounded-xl"></div>
-            <div className="h-4 w-32 bg-slate-800 rounded"></div>
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="h-8 w-8 bg-slate-800 rounded-full"></div>
-          </div>
-        </div>
-
-        {/* Placeholder Main Content Area */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 w-full flex-1 flex flex-col gap-6">
-          <SkeletonLoader variant="profile-header" />
-          <SkeletonLoader variant="stats" cards={4} />
-          <SkeletonLoader variant="leaves-table" rows={5} />
-        </main>
-      </div>
+      <DashboardSkeletonShell>
+        <SkeletonLoader variant="profile-header" />
+        <SkeletonLoader variant="stats" cards={4} />
+        <SkeletonLoader variant="leaves-table" rows={5} />
+      </DashboardSkeletonShell>
     );
   }
 

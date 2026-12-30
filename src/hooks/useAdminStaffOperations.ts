@@ -1,12 +1,15 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { User as SupabaseUser } from '@supabase/supabase-js';
+import type { useRouter } from 'next/navigation';
 import { supabase } from '@/utils/supabase';
 import { Profile } from '@/types';
 import { sendPushNotification } from '@/utils/webPushHelper';
+import { getLocalDateString } from '@/utils/dashboardHelpers';
 
 interface useAdminStaffOperationsParams {
-  sessionUser: any;
+  sessionUser: SupabaseUser | null;
   profile: Profile | null;
   setProfile: React.Dispatch<React.SetStateAction<Profile | null>>;
   fetchRecords: () => Promise<void>;
@@ -14,7 +17,7 @@ interface useAdminStaffOperationsParams {
   setProfilesList: React.Dispatch<React.SetStateAction<Profile[]>>;
   setViewingStaffId: React.Dispatch<React.SetStateAction<string | null>>;
   setMessage: (msg: { type: 'success' | 'error'; text: string } | null) => void;
-  router: any;
+  router: ReturnType<typeof useRouter>;
   setApprovingIds?: React.Dispatch<React.SetStateAction<Set<string>>>;
   setApprovedIds?: React.Dispatch<React.SetStateAction<Set<string>>>;
 }
@@ -133,14 +136,14 @@ export const useAdminStaffOperations = ({
       setSetupUsername((profile.username || '').toUpperCase());
       setSetupFullName(profile.full_name || '');
       setSetupWorkingHours(Number(profile.working_hours || 9.5).toFixed(1));
-      setSetupBreakTime(String(profile.break_time || 0));
+      setSetupBreakTime(String(profile.break_time ?? 0));
       setSetupJobRole(profile.job_role || '');
       setSetupSignInTime(profile.default_sign_in || '13:00');
       setSetupSignOutTime(profile.default_sign_out || '22:30');
 
       setEditFullName(profile.requested_full_name || profile.full_name || '');
       setEditWorkingHours(Number(profile.requested_working_hours || profile.working_hours || 9.5).toFixed(1));
-      setEditBreakTime(String(profile.requested_break_time || profile.break_time || 0));
+      setEditBreakTime(String(profile.requested_break_time ?? profile.break_time ?? 0));
       setEditJobRole(profile.requested_job_role || profile.job_role || '');
       setProfileSignInTime(profile.requested_default_sign_in || profile.default_sign_in || '13:00');
       setProfileSignOutTime(profile.requested_default_sign_out || profile.default_sign_out || '22:30');
@@ -167,8 +170,8 @@ export const useAdminStaffOperations = ({
     const startTime = parseInt(startTimeStr, 10);
     const TEN_MINUTES_MS = 10 * 60 * 1050; // slightly padded 10m
 
-    let timer: NodeJS.Timeout;
-    let interval: NodeJS.Timeout;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let interval: ReturnType<typeof setInterval> | undefined;
 
     const checkAndLogout = async () => {
       const elapsed = Date.now() - startTime;
@@ -214,20 +217,23 @@ export const useAdminStaffOperations = ({
     setProfileSubmitting(true);
     setMessage(null);
 
+    const parsedMaxFullLeaves = parseInt(editMaxFullLeaves, 10);
+    const safeMaxFullLeaves = Number.isNaN(parsedMaxFullLeaves) ? 15 : parsedMaxFullLeaves;
+
     try {
       if (editingStaffProfileId) {
         const updates = {
           username: editUsername.toUpperCase().trim(),
           full_name: editFullName,
           working_hours: parseFloat(editWorkingHours) || 9.5,
-          break_time: parseInt(editBreakTime) || 0,
+          break_time: parseInt(editBreakTime, 10) || 0,
           job_role: editJobRole,
           default_sign_in: profileSignInTime,
           default_sign_out: profileSignOutTime,
           needs_supervisor_approval: editNeedsApproval,
           allow_reserve: editAllowReserve,
           allow_overtime: editAllowOvertime,
-          max_full_leaves: parseInt(editMaxFullLeaves) || 15,
+          max_full_leaves: safeMaxFullLeaves,
           max_short_leaves: 0,
           eligible_office_leave: editEligibleOfficeLeave,
           eligible_govt_holiday: editEligibleGovtHoliday,
@@ -250,14 +256,14 @@ export const useAdminStaffOperations = ({
           username: editUsername.toUpperCase().trim(),
           full_name: editFullName,
           working_hours: parseFloat(editWorkingHours) || 9.5,
-          break_time: parseInt(editBreakTime) || 0,
+          break_time: parseInt(editBreakTime, 10) || 0,
           job_role: editJobRole,
           default_sign_in: profileSignInTime,
           default_sign_out: profileSignOutTime,
           needs_supervisor_approval: editNeedsApproval,
           allow_reserve: editAllowReserve,
           allow_overtime: editAllowOvertime,
-          max_full_leaves: parseInt(editMaxFullLeaves) || 15,
+          max_full_leaves: safeMaxFullLeaves,
           max_short_leaves: 0,
           eligible_office_leave: editEligibleOfficeLeave,
           eligible_govt_holiday: editEligibleGovtHoliday,
@@ -601,8 +607,8 @@ export const useAdminStaffOperations = ({
 
         updates = {
           full_name: targetProfile.requested_full_name || targetProfile.full_name,
-          working_hours: targetProfile.requested_working_hours || targetProfile.working_hours,
-          break_time: targetProfile.requested_break_time || targetProfile.break_time,
+          working_hours: targetProfile.requested_working_hours ?? targetProfile.working_hours,
+          break_time: targetProfile.requested_break_time ?? targetProfile.break_time,
           job_role: targetProfile.requested_job_role || targetProfile.job_role,
           default_sign_in: targetProfile.requested_default_sign_in || targetProfile.default_sign_in,
           default_sign_out: targetProfile.requested_default_sign_out || targetProfile.default_sign_out,
@@ -647,8 +653,8 @@ export const useAdminStaffOperations = ({
               ...p,
               ...(approve ? {
                 full_name: p.requested_full_name || p.full_name,
-                working_hours: p.requested_working_hours || p.working_hours,
-                break_time: p.requested_break_time || p.break_time,
+                working_hours: p.requested_working_hours ?? p.working_hours,
+                break_time: p.requested_break_time ?? p.break_time,
                 job_role: p.requested_job_role || p.job_role,
                 default_sign_in: p.requested_default_sign_in || p.default_sign_in,
                 default_sign_out: p.requested_default_sign_out || p.default_sign_out,
@@ -672,8 +678,8 @@ export const useAdminStaffOperations = ({
               ...prev,
               ...(approve ? {
                 full_name: prev.requested_full_name || prev.full_name,
-                working_hours: prev.requested_working_hours || prev.working_hours,
-                break_time: prev.requested_break_time || prev.break_time,
+                working_hours: prev.requested_working_hours ?? prev.working_hours,
+                break_time: prev.requested_break_time ?? prev.break_time,
                 job_role: prev.requested_job_role || prev.job_role,
                 default_sign_in: prev.requested_default_sign_in || prev.default_sign_in,
                 default_sign_out: prev.requested_default_sign_out || prev.default_sign_out,
@@ -853,23 +859,31 @@ export const useAdminStaffOperations = ({
         }
       }
 
-      // Find free dates starting from today and going backward
+      // Batch-fetch existing active dates for this user instead of querying one day at a time
+      const todayStr = getLocalDateString();
+      const { data: existingEntries, error: existingErr } = await supabase
+        .from('chuti')
+        .select('date')
+        .eq('user_id', targetUserId)
+        .lte('date', todayStr)
+        .is('deleted_at', null);
+
+      if (existingErr) throw existingErr;
+
+      const occupiedDates = new Set((existingEntries || []).map((entry) => entry.date));
+
+      // Find free dates starting from today (local timezone) and going backward
       const datesToInsert: string[] = [];
       const currentDate = new Date();
-      while (datesToInsert.length < daysToConvert) {
-        const dateStr = currentDate.toISOString().split('T')[0];
-        const { data: existingEntry } = await supabase
-          .from('chuti')
-          .select('id')
-          .eq('user_id', targetUserId)
-          .eq('date', dateStr)
-          .is('deleted_at', null)
-          .maybeSingle();
-
-        if (!existingEntry) {
+      let safetyCounter = 0;
+      while (datesToInsert.length < daysToConvert && safetyCounter < 3650) {
+        const dateStr = getLocalDateString(currentDate);
+        if (!occupiedDates.has(dateStr)) {
           datesToInsert.push(dateStr);
+          occupiedDates.add(dateStr);
         }
         currentDate.setDate(currentDate.getDate() - 1);
+        safetyCounter++;
       }
 
       // Insert chuti records for the converted days

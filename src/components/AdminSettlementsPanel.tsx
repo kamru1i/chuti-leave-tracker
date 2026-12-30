@@ -1,8 +1,16 @@
 'use client';
 
 import React, { useState } from 'react';
-import { RotateCcw, CheckCircle2, AlertCircle, Send, BellOff, Edit3, HelpCircle, DollarSign, FolderPlus, ArrowRightLeft, Trash2, Download, X, RefreshCw } from 'lucide-react';
-import { Profile, LeaveSettlement, GovtHolidayResponse } from '@/types';
+import { RotateCcw, CheckCircle2, AlertCircle, Send, BellOff, Edit3, HelpCircle, DollarSign, FolderPlus, ArrowRightLeft, Trash2, Download, X } from 'lucide-react';
+import {
+  Profile,
+  LeaveCategory,
+  LeaveSettlement,
+  LeaveSettlementDraft,
+  GovtHolidayResponse,
+  SettlementPeriod,
+  SettlementUpsertInput,
+} from '@/types';
 import { sendPushNotification } from '@/utils/webPushHelper';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { GlobalSettings, calculateStats, calculateHalfYearlyOfficeLeave, getSettlementSplits, getSettlementLabel } from '@/utils/dashboardHelpers';
@@ -21,7 +29,7 @@ interface AdminSettlementsPanelProps {
   onSaveGlobalSettings: (settings: GlobalSettings, options?: { silent?: boolean }) => Promise<boolean>;
   leaveSettlements: LeaveSettlement[];
   holidayResponses: GovtHolidayResponse[];
-  onSaveSettlementsBulk: (settlementsList: any[]) => Promise<boolean>;
+  onSaveSettlementsBulk: (settlementsList: SettlementUpsertInput[]) => Promise<boolean>;
   onDeleteSettlement: (id: string) => Promise<boolean>;
   currentUserProfile: Profile | null;
   initialFetchDone?: boolean;
@@ -29,8 +37,8 @@ interface AdminSettlementsPanelProps {
 
 export const calculateRemainingDaysForCategoryPeriod = (
   staff: Profile,
-  period: 'H1' | 'H2' | 'Instant',
-  category: 'Office Leave' | 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha',
+  period: SettlementPeriod,
+  category: LeaveCategory,
   selectedYear: string,
   records: ChutiRecord[],
   globalSettings: GlobalSettings,
@@ -40,7 +48,7 @@ export const calculateRemainingDaysForCategoryPeriod = (
   const staffRecords = records.filter(
     (r) => r.user_id === staff.id && r.status === 'approved' && r.date && r.date.substring(0, 4) === selectedYear
   );
-  const stats = calculateStats(staffRecords);
+  const stats = calculateStats(staffRecords, staff.working_hours || 9.5);
   const prevYear = (Number(selectedYear) - 1).toString();
 
   if (category === 'Office Leave') {
@@ -107,12 +115,12 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
   initialFetchDone = true,
 }) => {
   const [activeSettleStaff, setActiveSettleStaff] = useState<Profile | null>(null);
-  const [activeSettleRecord, setActiveSettleRecord] = useState<LeaveSettlement | null>(null);
+  const [activeSettleRecord, setActiveSettleRecord] = useState<LeaveSettlementDraft | null>(null);
   const [showSettleModal, setShowSettleModal] = useState(false);
   const [settlementToDelete, setSettlementToDelete] = useState<string | null>(null);
 
   // Filters for Category and Period
-  const [selectedPeriod, setSelectedPeriod] = useState<'H1' | 'H2' | 'Instant'>(() => {
+  const [selectedPeriod, setSelectedPeriod] = useState<SettlementPeriod>(() => {
     if (typeof window !== 'undefined') {
       const saved = sessionStorage.getItem('settlementSelectedPeriod');
       if (saved === 'H1' || saved === 'H2' || saved === 'Instant') {
@@ -122,11 +130,11 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
     const currentMonth = new Date().getMonth(); // 0-indexed: 0 = Jan, 5 = Jun, 6 = Jul
     return currentMonth >= 6 ? 'H2' : 'H1';
   });
-  const [selectedCategory, setSelectedCategory] = useState<'Office Leave' | 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha'>(() => {
+  const [selectedCategory, setSelectedCategory] = useState<LeaveCategory>(() => {
     if (typeof window !== 'undefined') {
       const saved = sessionStorage.getItem('settlementSelectedCategory');
       if (saved === 'Office Leave' || saved === 'Govt Holiday' || saved === 'Eid-ul-Fitr' || saved === 'Eid-ul-Adha') {
-        return saved as any;
+        return saved;
       }
     }
     return 'Office Leave';
@@ -151,6 +159,38 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
     globalSettings.settlement_active_category === selectedCategory;
 
   const isAnyBroadcastActive = !!globalSettings.settlement_active_year;
+
+  const getRemainingDaysForCategoryPeriod = React.useCallback((
+    staff: Profile,
+    period: SettlementPeriod,
+    category: LeaveCategory
+  ): number => {
+    return calculateRemainingDaysForCategoryPeriod(
+      staff,
+      period,
+      category,
+      selectedYear,
+      records,
+      globalSettings,
+      leaveSettlements,
+      holidayResponses
+    );
+  }, [selectedYear, records, globalSettings, leaveSettlements, holidayResponses]);
+
+  const hasEligibleStaffForBroadcast = React.useMemo(() => {
+    return staffProfiles.some((staff) => {
+      const remaining = getRemainingDaysForCategoryPeriod(staff, selectedPeriod, selectedCategory);
+      const settlement = leaveSettlements.find(
+        (s) =>
+          s.user_id === staff.id &&
+          s.year === selectedYear &&
+          s.period === selectedPeriod &&
+          s.leave_category === selectedCategory
+      );
+      const isProcessed = settlement?.status === 'processed';
+      return Math.abs(remaining) > 0.01 && !isProcessed;
+    });
+  }, [staffProfiles, selectedPeriod, selectedCategory, selectedYear, leaveSettlements, getRemainingDaysForCategoryPeriod]);
 
   const handleToggleBroadcast = async () => {
     if (!isBroadcastActive && !hasEligibleStaffForBroadcast) {
@@ -205,38 +245,6 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
     }
   };
 
-  const getRemainingDaysForCategoryPeriod = React.useCallback((
-    staff: Profile,
-    period: 'H1' | 'H2' | 'Instant',
-    category: 'Office Leave' | 'Govt Holiday' | 'Eid-ul-Fitr' | 'Eid-ul-Adha'
-  ): number => {
-    return calculateRemainingDaysForCategoryPeriod(
-      staff,
-      period,
-      category,
-      selectedYear,
-      records,
-      globalSettings,
-      leaveSettlements,
-      holidayResponses
-    );
-  }, [selectedYear, records, globalSettings, leaveSettlements, holidayResponses]);
-
-  const hasEligibleStaffForBroadcast = React.useMemo(() => {
-    return staffProfiles.some((staff) => {
-      const remaining = getRemainingDaysForCategoryPeriod(staff, selectedPeriod, selectedCategory);
-      const settlement = leaveSettlements.find(
-        (s) =>
-          s.user_id === staff.id &&
-          s.year === selectedYear &&
-          s.period === selectedPeriod &&
-          s.leave_category === selectedCategory
-      );
-      const isProcessed = settlement?.status === 'processed';
-      return Math.abs(remaining) > 0.01 && !isProcessed;
-    });
-  }, [staffProfiles, selectedPeriod, selectedCategory, selectedYear, leaveSettlements, records, globalSettings, holidayResponses]);
-
   const filteredStaff = React.useMemo(() => {
     return staffProfiles.filter((staff) => {
       const remaining = getRemainingDaysForCategoryPeriod(staff, selectedPeriod, selectedCategory);
@@ -255,7 +263,7 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
       const showEvenIfZero = searchQuery.trim() !== '';
       return (Math.abs(remaining) > 0 || !!settlement || showEvenIfZero) && matchesSearch;
     });
-  }, [staffProfiles, selectedPeriod, selectedCategory, selectedYear, leaveSettlements, searchQuery, records, globalSettings, holidayResponses]);
+  }, [staffProfiles, selectedPeriod, selectedCategory, selectedYear, leaveSettlements, searchQuery, getRemainingDaysForCategoryPeriod]);
 
   const getSettlementsExportData = () => {
     return filteredStaff.map(staff => {
@@ -412,7 +420,7 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Leave Category</span>
             <CustomSelect
               value={selectedCategory}
-              onChange={(val) => setSelectedCategory(val as any)}
+              onChange={(val) => setSelectedCategory(val as LeaveCategory)}
               options={categoryOptions}
               className="w-full"
             />
@@ -654,8 +662,7 @@ export const AdminSettlementsPanel: React.FC<AdminSettlementsPanelProps> = ({
                               type="button"
                               disabled={initiatingId === staff.id}
                               onClick={() => {
-                                const mockSettlement: LeaveSettlement = {
-                                  id: undefined as any,
+                                const mockSettlement: LeaveSettlementDraft = {
                                   user_id: staff.id,
                                   year: selectedYear,
                                   period: selectedPeriod,

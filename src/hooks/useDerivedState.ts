@@ -1,23 +1,17 @@
 import { useMemo, useCallback } from 'react';
 import { User as SupabaseUser } from '@supabase/supabase-js';
-import { Profile, ChutiRecordWithProfile, BulkRepresentative, LeaveSettlement } from '@/types';
+import {
+  Profile,
+  ChutiRecordWithProfile,
+  BulkRepresentative,
+  GovtHolidayResponse,
+  LeaveSettlement,
+  NotificationItem,
+} from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { formatDate, calculateStats, parseHolidayItem, GlobalSettings } from '@/utils/dashboardHelpers';
 
-// Notification item type (shared across the app)
-export interface NotificationItem {
-  id: string;
-  chutiId?: string;
-  record?: ChutiRecord;
-  profileRecord?: Profile;
-  type: string;
-  timestamp: string;
-  title: string;
-  body: string;
-  text?: string;
-  holidayDate?: string;
-  holidayName?: string;
-}
+export type { NotificationItem };
 
 interface UseDerivedStateParams {
   sessionUser: SupabaseUser | null;
@@ -31,9 +25,8 @@ interface UseDerivedStateParams {
   filterEndDate: string;
   viewingStaffId: string | null;
   lastViewedTime: string | null;
-  holidayResponses: any[];
+  holidayResponses: GovtHolidayResponse[];
   globalSettings: GlobalSettings;
-  loading: boolean;
   initialFetchDone: boolean;
   adminActiveTab: 'user' | 'admin';
   dismissedNotificationIds?: Set<string>;
@@ -54,12 +47,17 @@ export function useDerivedState({
   lastViewedTime,
   holidayResponses,
   globalSettings,
-  loading: _loading,
   initialFetchDone,
   adminActiveTab,
   dismissedNotificationIds,
   leaveSettlements,
 }: UseDerivedStateParams) {
+
+  // O(1) lookup map for staff profiles
+  const profilesMap = useMemo(
+    () => new Map(profilesList.map((p) => [p.id, p])),
+    [profilesList]
+  );
 
   // --- Record Filtering ---
   const applyFilters = useCallback(<T extends ChutiRecord>(records: T[]): T[] => {
@@ -86,7 +84,10 @@ export function useDerivedState({
     return userRecords.filter(r => selectedYear === 'all' || (r.date && r.date.substring(0, 4) === selectedYear));
   }, [userRecords, selectedYear]);
 
-  const userStats = useMemo(() => calculateStats(userYearlyRecords), [userYearlyRecords]);
+  const userStats = useMemo(
+    () => calculateStats(userYearlyRecords, profile?.working_hours || 9.5),
+    [userYearlyRecords, profile?.working_hours]
+  );
 
   const getUserSummaryStats = useCallback((userId: string) => {
     const userRecs = adminRecords.filter(r => {
@@ -98,13 +99,14 @@ export function useDerivedState({
       if (filterEndDate && r.date > filterEndDate) return false;
       return true;
     });
-    const stats = calculateStats(userRecs);
+    const targetProfile = profilesMap.get(userId);
+    const stats = calculateStats(userRecs, targetProfile?.working_hours || 9.5);
     return {
       full: stats.fullLeaves,
       short: stats.shortHours,
       overtime: stats.overtimeHours
     };
-  }, [adminRecords, selectedYear, filterType, filterStartDate, filterEndDate]);
+  }, [adminRecords, profilesMap, selectedYear, filterType, filterStartDate, filterEndDate]);
 
   // --- Pending Request Grouping ---
   const groupPendingRequests = useCallback((requests: ChutiRecordWithProfile[]): BulkRepresentative[] => {
@@ -205,9 +207,9 @@ export function useDerivedState({
 
     // Inject active government holiday notifications once initial load is complete
     if (initialFetchDone && profile.eligible_govt_holiday !== false) {
-      const activeHolidays = (globalSettings.govt_holidays || []).map((h: any) => parseHolidayItem(h));
+      const activeHolidays = (globalSettings.govt_holidays || []).map((h) => parseHolidayItem(h));
 
-      activeHolidays.forEach((holiday: any) => {
+      activeHolidays.forEach((holiday) => {
         // Look up this user's response to this holiday
         const response = holidayResponses.find(r => r.user_id === profile.id && r.holiday_date === holiday.date);
         
@@ -256,7 +258,7 @@ export function useDerivedState({
         // 1. Pending Supervisor Verification Requests (For Supervisors only)
         if (isSupervisor) {
           groupedSupervisorRequests.forEach(r => {
-            const staff = profilesList.find(p => p.id === r.user_id);
+            const staff = profilesMap.get(r.user_id);
             const staffName = staff?.full_name || 'Staff';
             const staffCode = staff?.username?.toUpperCase() || 'N/A';
             const datesLabel = r.is_bulk ? r.formatted_bulk_dates : formatDate(r.date);
@@ -274,8 +276,8 @@ export function useDerivedState({
         // 2. Pending Admin Actions (For Admin Mode only)
         if (isAdminMode) {
           // Holiday responses
-          holidayResponses.forEach((r: any) => {
-            const staff = profilesList.find(p => p.id === r.user_id);
+          holidayResponses.forEach((r) => {
+            const staff = profilesMap.get(r.user_id);
             const isReserveEnabled = staff ? staff.allow_reserve !== false : true;
             if (isReserveEnabled) {
               const staffName = r.profiles?.full_name || 'Staff';
@@ -297,7 +299,7 @@ export function useDerivedState({
           // Settlements responded
           leaveSettlements.forEach((s) => {
             if (s.status === 'responded') {
-              const staff = profilesList.find(p => p.id === s.user_id);
+              const staff = profilesMap.get(s.user_id);
               const staffName = staff?.full_name || staff?.username || 'Staff';
               const staffCode = staff?.username?.toUpperCase() || 'N/A';
               const periodLabel = s.period === 'H1' ? 'January-June (H1)' : s.period === 'H2' ? 'July-December (H2)' : 'Instant';
@@ -339,7 +341,7 @@ export function useDerivedState({
 
           // Pending Leave Requests
           groupedChutiRequests.forEach(r => {
-            const staff = profilesList.find(p => p.id === r.user_id);
+            const staff = profilesMap.get(r.user_id);
             const staffName = staff?.full_name || 'Staff';
             const staffCode = staff?.username?.toUpperCase() || 'N/A';
             const datesLabel = r.is_bulk ? r.formatted_bulk_dates : formatDate(r.date);
@@ -355,7 +357,7 @@ export function useDerivedState({
 
           // Pending Reserve & Overtime Adjustment Requests
           pendingReserveRequests.forEach(r => {
-            const staff = profilesList.find(p => p.id === r.user_id);
+            const staff = profilesMap.get(r.user_id);
             const staffName = staff?.full_name || 'Staff';
             const staffCode = staff?.username?.toUpperCase() || 'N/A';
             const isAdjustmentRequest = r.reserve_adjustment_status === 'pending';
@@ -375,7 +377,7 @@ export function useDerivedState({
             list.push({
               id: `admin-profile-req-${p.id}`,
               type: 'pending_admin_profile_request',
-              timestamp: (p as any).created_at || new Date().toISOString(),
+              timestamp: p.created_at || new Date().toISOString(),
               title: 'Profile Change Request 👤',
               body: `${p.full_name || p.username} (@${p.username?.toUpperCase()}) requested profile details update.`,
               profileRecord: p
@@ -387,7 +389,7 @@ export function useDerivedState({
             list.push({
               id: `admin-password-req-${p.id}`,
               type: 'pending_admin_password_request',
-              timestamp: (p as any).created_at || new Date().toISOString(),
+              timestamp: p.created_at || new Date().toISOString(),
               title: 'Password Reset Request 🔑',
               body: `${p.full_name || p.username} (@${p.username?.toUpperCase()}) requested password reset.`,
               profileRecord: p
@@ -482,7 +484,7 @@ export function useDerivedState({
     globalSettings.govt_holidays,
     initialFetchDone,
     adminActiveTab,
-    profilesList,
+    profilesMap,
     dismissedNotificationIds,
     leaveSettlements,
     groupedSupervisorRequests,
@@ -499,9 +501,9 @@ export function useDerivedState({
     }
 
     const list: NotificationItem[] = [];
-    holidayResponses.forEach((r: any) => {
+    holidayResponses.forEach((r) => {
       // Find the staff profile to check if they have allow_reserve enabled
-      const staff = profilesList.find(p => p.id === r.user_id);
+      const staff = profilesMap.get(r.user_id);
       const isReserveEnabled = staff ? staff.allow_reserve !== false : true;
 
       // Only notify admin if the staff member has reserve option ON
@@ -525,7 +527,7 @@ export function useDerivedState({
 
     const filtered = list.filter(n => !dismissedNotificationIds?.has(n.id));
     return filtered.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-  }, [initialFetchDone, sessionUser, profile, holidayResponses, profilesList, dismissedNotificationIds]);
+  }, [initialFetchDone, sessionUser, profile, holidayResponses, profilesMap, dismissedNotificationIds]);
 
   const unreadUserNotificationsCount = useMemo(() => 
     userNotificationsList.filter(
@@ -535,9 +537,9 @@ export function useDerivedState({
   );
 
   // --- Viewed Staff Member (individual view) ---
-  const staffProfile = useMemo(() => 
-    viewingStaffId ? (profilesList.find(p => p.id === viewingStaffId) || null) : null,
-    [viewingStaffId, profilesList]
+  const staffProfile = useMemo(
+    () => (viewingStaffId ? (profilesMap.get(viewingStaffId) || null) : null),
+    [viewingStaffId, profilesMap]
   );
 
   const individualRecords = useMemo(() => 
@@ -550,7 +552,10 @@ export function useDerivedState({
     [viewingStaffId, adminRecords, selectedYear]
   );
 
-  const staffStats = useMemo(() => calculateStats(staffYearlyRecords), [staffYearlyRecords]);
+  const staffStats = useMemo(
+    () => calculateStats(staffYearlyRecords, staffProfile?.working_hours || 9.5),
+    [staffYearlyRecords, staffProfile?.working_hours]
+  );
 
   // --- Available Years ---
   const availableYears = useMemo(() => 

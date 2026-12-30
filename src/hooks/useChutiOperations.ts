@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { User as SupabaseUser } from '@supabase/supabase-js';
 import { supabase } from '@/utils/supabase';
 import { Profile, ChutiRecordWithProfile } from '@/types';
 import { 
@@ -11,12 +12,23 @@ import {
   deleteOfflineRecord,
   generateUUID 
 } from '@/utils/offlineSync';
-import { formatDate, calculateLeaveOrOvertime, getExistingNotifications, createNotification, calculateStats, parseIntervalToMinutes, GlobalSettings, checkIfHolidayOrWeekend, getLeaveValidationError } from '@/utils/dashboardHelpers';
+import {
+  formatDate,
+  calculateLeaveOrOvertime,
+  getExistingNotifications,
+  createNotification,
+  calculateStats,
+  parseIntervalToMinutes,
+  GlobalSettings,
+  checkIfHolidayOrWeekend,
+  getLeaveValidationError,
+  getLocalDateString,
+} from '@/utils/dashboardHelpers';
 import { sendPushNotification } from '@/utils/webPushHelper';
 import { toast } from 'react-hot-toast';
 
 interface useChutiOperationsParams {
-  sessionUser: any;
+  sessionUser: SupabaseUser | null;
   profile: Profile | null;
   isOnline: boolean;
   fetchRecords: () => Promise<void>;
@@ -128,9 +140,7 @@ export const useChutiOperations = ({
 
   // Set default form date to today (respecting local timezone)
   useEffect(() => {
-    const today = new Date();
-    const localDate = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-    setDate(localDate);
+    setDate(getLocalDateString());
   }, []);
 
   // Update default form sign-in/out times from profile
@@ -255,12 +265,11 @@ export const useChutiOperations = ({
       profile?.role === 'admin' ||
       profile?.role === 'supervisor';
 
-    // Calculate available overtime and short leave minutes
+    // Calculate available short leave minutes
     const selectedYear = date ? date.substring(0, 4) : new Date().getFullYear().toString();
     const approvedRecords = userRecords.filter(r => r.status === 'approved' && r.date && r.date.substring(0, 4) === selectedYear);
-    const stats = calculateStats(approvedRecords);
+    const stats = calculateStats(approvedRecords, profile?.working_hours || 9.5);
     
-    const availableOvertimeMins = parseIntervalToMinutes(stats.overtimeHours);
     const availableShortLeaveMins = parseIntervalToMinutes(stats.shortHours);
     const leaveMins = parseIntervalToMinutes(`${leaveHour}:00`);
 
@@ -354,11 +363,11 @@ export const useChutiOperations = ({
         const addedTempRecords: ChutiRecord[] = [];
         for (const item of datesWithAdjustment) {
           const rec = getRecordForDate(item.date, item.adjustment);
-          await saveOfflineRecord(rec);
+          const savedLocalId = await saveOfflineRecord(rec);
           addedTempRecords.push({
             ...rec,
-            id: `temp-${Date.now()}-${item.date}`,
-            localId: `local-${Date.now()}-${item.date}`,
+            id: `temp-${savedLocalId}`,
+            localId: savedLocalId,
             synced: false
           });
         }
@@ -443,7 +452,9 @@ export const useChutiOperations = ({
     try {
       if (record.id && typeof record.id === 'string' && record.id.startsWith('temp-')) {
         const records = await getOfflineRecords();
-        const target = records.find(r => r.date === record.date && r.user_id === sessionUser.id);
+        const target =
+          (record.localId ? records.find(r => r.localId === record.localId) : undefined) ||
+          records.find(r => r.date === record.date && r.user_id === sessionUser.id);
         if (target && target.localId) {
           await deleteOfflineRecord(target.localId);
         }

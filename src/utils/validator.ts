@@ -32,17 +32,24 @@ export const validator = {
 
     if (!data.date) {
       errors.push('Please select a date.');
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
+      errors.push('Please use the correct date format (YYYY-MM-DD).');
     } else {
-      // Date format validation (YYYY-MM-DD)
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(data.date)) {
-        errors.push('Please use the correct date format (YYYY-MM-DD).');
-      }
-      // Date should not be in future
-      const selectedDate = new Date(data.date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      if (selectedDate > today) {
-        errors.push('Future dates cannot be selected.');
+      const [year, month, day] = data.date.split('-').map(Number);
+      const selectedDate = new Date(year, month - 1, day);
+      if (
+        selectedDate.getFullYear() !== year ||
+        selectedDate.getMonth() !== month - 1 ||
+        selectedDate.getDate() !== day
+      ) {
+        errors.push('Invalid date.');
+      } else {
+        // Date should not be in future
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        if (selectedDate > today) {
+          errors.push('Future dates cannot be selected.');
+        }
       }
     }
 
@@ -256,9 +263,14 @@ export const validator = {
     } else if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
       errors.push('Please use the correct date format (YYYY-MM-DD).');
     } else {
-      try {
-        new Date(dateStr);
-      } catch {
+      const [year, month, day] = dateStr.split('-').map(Number);
+      const parsed = new Date(year, month - 1, day);
+      if (
+        Number.isNaN(parsed.getTime()) ||
+        parsed.getFullYear() !== year ||
+        parsed.getMonth() !== month - 1 ||
+        parsed.getDate() !== day
+      ) {
         errors.push('Invalid date.');
       }
     }

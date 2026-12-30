@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { SlidersHorizontal, RefreshCw } from 'lucide-react';
+import { GovtHolidayResponse } from '@/types';
 import { ChutiRecord } from '@/utils/offlineSync';
 import { calculateStats, GlobalSettings } from '@/utils/dashboardHelpers';
 
@@ -19,7 +20,7 @@ interface AdjustmentModalProps {
   setAdjustShortLeaveOption: (val: boolean) => void;
   handleSaveAdjustment: (adjustSL?: boolean, category?: string) => void;
   records: ChutiRecord[];
-  holidayResponses: any[];
+  holidayResponses: GovtHolidayResponse[];
   globalSettings: GlobalSettings;
   submitting?: boolean;
 }
@@ -53,7 +54,7 @@ export function AdjustmentModal({
   const approvedRecords = records.filter(r => r.status === 'approved' && r.date && r.date.substring(0, 4) === selectedYear);
   const stats = calculateStats(approvedRecords);
 
-  const reservedCount = holidayResponses.filter((r: any) => r.user_id === adjustmentRecord?.user_id && r.response === 'reserve').length;
+  const reservedCount = holidayResponses.filter((r) => r.user_id === adjustmentRecord?.user_id && r.response === 'reserve').length;
   const govtHolidayRemaining = Math.max(0, reservedCount - (stats.govtHolidaysTaken ?? 0));
 
   const eidFitrTotal = globalSettings?.eid_fitr_leave ?? 0;

@@ -18,7 +18,11 @@ export default function LoginPage() {
   const router = useRouter();
   const pathname = usePathname();
   const links = useAppReleaseLinks();
-  const isDesktop = isTauriApp();
+  const [isDesktop, setIsDesktop] = useState(false);
+
+  useEffect(() => {
+    setIsDesktop(isTauriApp());
+  }, []);
 
   // Forgot password states
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -80,12 +84,15 @@ export default function LoginPage() {
   // Redirect if already logged in
   useEffect(() => {
     const checkUser = async () => {
+      let timeoutId: ReturnType<typeof setTimeout> | undefined;
       try {
-        const getSessionPromise = supabase.auth.getSession();
-        const timeoutPromise = new Promise<any>((_, reject) =>
-          setTimeout(() => reject(new Error('Supabase session fetch timed out')), 4000)
-        );
-        const { data, error: sessionError } = await Promise.race([getSessionPromise, timeoutPromise]);
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('Supabase session fetch timed out')), 4000);
+        });
+        const { data, error: sessionError } = await Promise.race([
+          supabase.auth.getSession(),
+          timeoutPromise,
+        ]);
         if (sessionError) throw sessionError;
 
         const session = data?.session;
@@ -116,6 +123,8 @@ export default function LoginPage() {
         }
       } catch (err) {
         console.error('Error during checkUser session check:', err);
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
       }
     };
     checkUser();
@@ -254,6 +263,7 @@ export default function LoginPage() {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-500 hover:text-slate-300 transition-colors focus:outline-none"
                 >

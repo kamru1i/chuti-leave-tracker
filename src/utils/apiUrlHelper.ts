@@ -1,12 +1,18 @@
+declare global {
+  interface Window {
+    __TAURI_INTERNALS__?: unknown;
+  }
+}
+
 /**
  * Detects if the app is running inside a Tauri Desktop App.
  */
 export function isTauriApp(): boolean {
   if (typeof window === 'undefined') return false;
   return (
-    window.location.protocol === 'tauri:' || 
-    window.location.hostname === 'tauri.localhost' || 
-    (window as any).__TAURI_INTERNALS__ !== undefined
+    window.location.protocol === 'tauri:' ||
+    window.location.hostname === 'tauri.localhost' ||
+    window.__TAURI_INTERNALS__ !== undefined
   );
 }
 
