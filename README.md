@@ -1,376 +1,404 @@
-# 🌟 ছুটি (Chuti) — Role-Based Office Leave Tracker
+<div align="center">
 
-A premium, modern, and offline-first Progressive Web App (PWA) built with **Next.js (TypeScript)** and **Supabase (PostgreSQL)**. It is designed to manage employee sign-in/out, track working hours, and automate multi-role leave approvals and adjustments (Full Day, Short Leave, Overtime, and Reserve Holiday) with Google Sheets-level logic and synchronization.
+# Chuti — Role-Based Leave Tracker & Attendance Platform
 
----
+**An offline-first full-stack Employee Leave Management & Attendance platform built with Next.js 16, React 19, TypeScript, Supabase, and Tauri v2.**  
+Showcases multi-tier role-based approval workflows, half-yearly & year-end leave settlement splits, IndexedDB delta-sync resilience, Web Push notifications, and cross-platform native desktop packaging for Windows and macOS.
 
-## 🚀 Key Features
+<p>
+  <img src="https://img.shields.io/badge/Next.js-16.5.3-000000?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js 16.5.3" />
+  <img src="https://img.shields.io/badge/React-19.3.1-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 19.3.1" />
+  <img src="https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 6.0.3" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-4.3.5-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4.3.5" />
+  <img src="https://img.shields.io/badge/Supabase-2.121.0-3FCF8E?style=flat-square&logo=supabase&logoColor=white" alt="Supabase 2.121.0" />
+  <img src="https://img.shields.io/badge/Tauri-2.13.1-FFC131?style=flat-square&logo=tauri&logoColor=24292F" alt="Tauri 2.13.1" />
+  <img src="https://img.shields.io/badge/Hosted_on-Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Hosted on Vercel" />
+  <img src="https://img.shields.io/badge/npm_audit_(prod)-0_high_%7C_0_critical-2EA043?style=flat-square&logo=npm&logoColor=white" alt="npm audit production: 0 high, 0 critical" />
+</p>
 
-### 👤 User (Staff) Dashboard
-*   **Time Tracking**: Live tracking of daily working hours and break durations.
-*   **Sign-In / Sign-Out**: Single-click sign-in/out with customizable default timings.
-*   **Leave Requests**: Submit applications for 4 types of leaves (Full Leave, Short Leave, Overtime, and Reserve Holiday).
-*   **Government Holiday Response**: Users with reserve options enabled can select between taking a holiday payment ("Get Paid") or reserving it for future leaves ("Reserve") directly from interactive dashboard banners. For users with reserve disabled, payment is automatically routed to salary with a direct notification (no admin intervention needed). Admin is only notified in Admin Mode for users who manually make choices.
-*   **Bulk Full Leave Entry & Single-Action Approval**: Dynamically submit up to 10 dates for Full Leave simultaneously using a "+" button in the interface. Prevents duplicate selection and inserts distinct database rows under a shared `bulk_id`. In the supervisor and admin dashboards, the request is grouped into a **single, unified action row** (displaying all dates as a comma-separated list), allowing the supervisor or admin to approve, reject, or request revision for the entire bulk package in one click.
-*   **Leave Adjustment**: Request adjustments (e.g., using accumulated overtime or reserve holidays to offset short leaves).
-*   **Personal Filtering Panel**: Filter personal records by category, year (with year-locked calendars), or custom date ranges.
-*   **Excel Exports**: Export filtered personal leave and attendance histories directly to Excel.
-*   **Realtime Sync**: Seamlessly syncs updates with the administrative database in real time.
+<p>
+  <strong><a href="https://chuti-kamru1i.vercel.app">Live App</a></strong> &nbsp;·&nbsp;
+  <strong><a href="https://github.com/kamru1i/chuti-leave-tracker/releases">Desktop Releases (Windows &amp; macOS)</a></strong> &nbsp;·&nbsp;
+  <strong><a href="#project-overview--system-architecture">Architecture</a></strong> &nbsp;·&nbsp;
+  <strong><a href="#backend-api-reference">API Reference</a></strong>
+</p>
 
-### 👥 Supervisor Panel
-*   **Request Management**: Approve or reject leave, adjustment, or profile change requests submitted by supervisees.
-*   **Hierarchical Approvals**: Support for multi-stage supervisor-to-admin workflows (e.g., `pending_supervisor` -> `approved_by_supervisor` -> `approved`).
-
-### 🔑 Admin Dashboard
-*   **Comprehensive Staff List**: A master table displaying every staff member's unadjusted leave and overtime counts.
-*   **User Account Control**: Create, update, or delete staff credentials, passwords, and roles directly from the interface.
-*   **Holiday Response Report & Export**: A dedicated administrative panel to search, filter by date/name, and export employee holiday choices (Paid vs. Reserve) to Excel and PDF for salary integrations.
-*   **Settings Overrides**: Customize individual rules per user, such as enabling/disabling overtime (`allow_overtime`), reserve holidays (`allow_reserve`), or supervisor approval bypass (`needs_supervisor_approval`).
-*   **Quick Adjustments**: Perform instant, direct leave adjustments for any user, bypassing normal multi-level approval workflows.
-*   **Master Data Export**: Export the entire company’s leave summary database to Excel in one click.
-
-### 📶 Offline-First & Realtime Features (PWA)
-*   **Service Worker (`sw.js`)**: Caches static assets for offline startup and updates. Handles GET requests only to prevent cache poisoning.
-*   **IndexedDB Storage (`offlineSync.ts`)**: Locally queues attendance logs and leave submissions if the device loses connection. Prevented connection leaks and duplicate synchronization issues.
-*   **Background Synchronization**: Automatically syncs queued offline data to Supabase once internet connectivity is restored, featuring a dynamic online reconnection toast.
-*   **Supabase Realtime Replication**: Real-time listeners automatically update dashboard metrics and tables when database changes occur, avoiding manual page reloads.
-*   **Web Push Notifications**: Alerts users of status updates, profile modifications, or approval events in real time.
-
-### 🎨 Modern UI/UX Enhancements & Security
-*   **Glassmorphism Modals**: Delete, Adjustment, and Cancellation modals feature clean modern blurred backgrounds (`backdrop-blur-md bg-slate-900/80 border-slate-800`).
-*   **Scroll-Safe Overlay Modals**: Critical input forms and settings modals (Profile Settings, Add Leave, Create User, Credentials Edit) now feature `overflow-y-auto` overlay wrappers combined with centering min-height frames to dynamically support low-resolution (e.g. 19-inch monitors) or highly zoomed viewports without clipping headers or action buttons.
-*   **Micro-animations**: Dynamic scale interactions on action buttons (`hover:scale-[1.01] active:scale-[0.99]`) for premium responsiveness.
-*   **Automatic Offline/Online Toast**: Screen corner toasts alert users of offline status and background synchronization processes.
-*   **Password Toggle Visibility**: Sign-in page features an interactive eye icon to hide/show password characters on mobile or desktop.
-*   **Pinpoint Auto-Logout Timer**: Users are strictly logged out if they do not complete their password change and profile setup within 10 minutes. Utilizes resilient persistent `localStorage` timestamps to prevent timer reset on page reload or hibernation. Includes an immediate Logout button within the setup modal for convenience.
-*   **Rate Limiting & Bypass**: The `/api/send-push` notification API limits users to 1 request per 5 seconds to prevent network spamming, while supervisors and admins bypass this to allow unhindered bulk submissions.
-*   **Stacked Push Notifications**: Enabled stacking and concurrent display of multiple push notifications by omitting static tags, preventing notifications from blocking or overwriting each other on the desktop.
-*   **Direct & Hierarchical Notification Triggers**:
-    *   Submitting a request (or a revision) now immediately notifies both Supervisors and Admins if supervisor approval is required.
-    *   Direct profile change submissions notify Admins, and their approval/rejection notifies the staff member.
-    *   Direct leave adjustments and edits applied by Admins immediately send push notifications to the corresponding staff member.
+</div>
 
 ---
 
-## 🛠️ Technology Stack
+<div align="center">
+  <img src="./docs/preview.png" alt="Chuti Leave Tracker live login preview on Vercel" width="100%" />
+  <br />
+  <sub><em>Live production deployment (<code>chuti-kamru1i.vercel.app</code>) — codename authentication, admin-assisted password reset, and auto-resolved native desktop downloads.</em></sub>
+</div>
 
-| Layer | Technologies Used |
+<br />
+
+> **30-Second Reviewer Walkthrough**
+> 1. **Visit the [Live App](https://chuti-kamru1i.vercel.app)** to inspect the dark glassmorphic login experience, codename auto-uppercasing, password visibility toggle, and responsive layout.
+> 2. **Click `Forgot Password?`** to test the admin-assisted password reset modal (`POST /api/forgot-password` with IP-based sliding-window rate limiting and live validation).
+> 3. **Inspect the Desktop Installer Cards** on the login screen (dynamically resolved from GitHub Releases) or download native `.exe` / `.dmg` binaries directly from **[Releases](https://github.com/kamru1i/chuti-leave-tracker/releases)**.
+> 4. **Note on Private Staff Access:** Chuti is an internal corporate leave tracker backed by Supabase Auth & PostgreSQL RLS; public demo credentials are intentionally omitted. Reviewers can inspect all role-based flows (Staff, Supervisor, Admin), settlement math, and API handlers directly in this repository or spin up a local Supabase instance using [`supabase/schema.sql`](./supabase/schema.sql).
+
+---
+
+## Table of Contents
+
+- [Project Overview & System Architecture](#project-overview--system-architecture)
+- [Frontend Capabilities & Application Routes](#frontend-capabilities--application-routes)
+  - [Key Features](#key-features)
+  - [Application Routes](#application-routes)
+  - [Performance & Security Highlights](#performance--security-highlights)
+- [Backend API Reference](#backend-api-reference)
+  - [API Endpoints](#api-endpoints)
+  - [Request Body Parameters](#request-body-parameters)
+  - [Example JSON Responses](#example-json-responses)
+  - [Backend Security, Database & Engineering Highlights](#backend-security-database--engineering-highlights)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Local Development Setup](#local-development-setup)
+  - [Environment Variables](#environment-variables)
+- [CI/CD & Deployment](#cicd--deployment)
+- [Author](#author)
+
+---
+
+## Project Overview & System Architecture
+
+Organizations tracking mixed leave policies—**Full Leave**, **Short Leave** (minute-accurate shift deltas), **Overtime**, **Government Holiday** choices (*Get Paid* vs. *Reserve*), and **Eid Quotas**—frequently rely on brittle spreadsheets that break under concurrent edits, multi-level approvals, and half-yearly carry-forward settlements.
+
+**Chuti** replaces manual tracking with a single full-stack platform that delivers:
+- **Role-Based Operations (`user`, `supervisor`, `admin`)** enforced both in UI workflows and in PostgreSQL Row-Level Security (RLS) policies + `SECURITY DEFINER` RPCs.
+- **Offline-First Resilience** using an IndexedDB cache/mutation queue (`offlineSync.ts`), incremental delta synchronization (`updated_at`), soft-delete propagation (`deleted_at`), and a GET-only PWA Service Worker (`sw.js`).
+- **Unified Web + Native Desktop Distribution** from one codebase: Vercel hosts the Next.js App Router web app & API routes, while Tauri v2 packages the static export into signed Windows and macOS apps with native tray controls, OS notifications, native file save dialogs, and auto-updates.
+
+```mermaid
+flowchart LR
+  subgraph Client["Client Layer (Single Codebase)"]
+    Web["Web / PWA Client (Next.js 16 + React 19 + sw.js)"]
+    Desktop["Tauri v2 Desktop App (Rust + Tray + OS Push)"]
+    IDB["IndexedDB Store (Cache & Offline Queue)"]
+    Web <--> IDB
+    Desktop <--> IDB
+  end
+
+  subgraph Vercel["Vercel Platform (Serverless & Edge)"]
+    Routes["Next.js App Router (/, /login)"]
+    API["API Route Handlers (/api/resolve-email, /api/forgot-password, /api/send-push)"]
+    WebPush["Web Push Engine (web-push v4 + VAPID)"]
+    API --> WebPush
+  end
+
+  subgraph Supabase["Supabase Platform"]
+    Auth["Supabase Auth (JWT)"]
+    DB["PostgreSQL + RLS + RPCs (5 Core Tables)"]
+    RT["Realtime Replication & Desktop Broadcast"]
+  end
+
+  subgraph CICD["CI/CD Pipelines"]
+    VercelCI["Vercel Auto-Deploy (main -> Prod, PR -> Preview)"]
+    GHA["GitHub Actions Matrix (Windows x64, macOS x64/arm64)"]
+  end
+
+  Web --> Routes
+  Web --> API
+  Desktop --> API
+  Web <--> Auth
+  Desktop <--> Auth
+  Web <--> DB
+  Desktop <--> DB
+  API --> DB
+  API --> RT
+  RT -.->|"os-push & live tables"| Desktop
+  RT -.->|"live table updates"| Web
+  WebPush -.->|"Browser Push"| Web
+  VercelCI --> Vercel
+  GHA --> Desktop
+```
+
+---
+
+## Frontend Capabilities & Application Routes
+
+### Key Features
+
+| Area | Capabilities | Engineering Highlights |
+| :--- | :--- | :--- |
+| **Staff Dashboard** | Submit **Full Leave** (bulk up to 10 dates), **Short Leave** (auto-calculated from shift sign-in/out), and **Overtime**; request full/partial leave adjustments; filter by year/category/date range; submit **Govt Holiday** choices (*Get Paid* vs. *Reserve*) | Shared `bulk_id` groups multi-date entries; live quota & deduction preview (`LeaveUsageSummary`); local timezone-safe date handling (`getLocalDateString`) & calendar roundtrip validation (`validator.ts`) |
+| **Supervisor Verification** | Review assigned supervisees' pending leave & bulk packages; one-click **Approve** or **Needs Review** with revision reason feedback loop | Hierarchical status pipeline (`pending_supervisor` → `approved_by_supervisor` → `approved` / `needs_review`); scoped supervisor routing via `supervisor_ids[]` |
+| **Admin Control Center** | Master staff summary table with live balances; create/delete accounts & reset credentials; per-staff policy toggles (`needs_supervisor_approval`, `allow_overtime`, `allow_reserve`, eligibility flags); direct leave entry, edit, and instant adjustment; global H1/H2/Eid/Govt Holiday configuration | `O(1)` `Map`-indexed profile lookups across tables and modals; parallel Supabase fetches (`Promise.all`); batch short-leave-to-full-leave conversion; discriminated-union notification center (`AdminLeaveApprovalModal`) |
+| **Leave Settlements Engine** | Half-yearly (`H1`, `H2`) & instant (`Govt Holiday`, `Eid-ul-Fitr`, `Eid-ul-Adha`) settlement broadcasts; 3-way split allocation (**Carry Forward**, **Cash Payment**, **Adjust Outstanding Leaves**); deficit resolution (Salary Deduction, H2 / Next-Year H1 offset, Reserve offset) & manual carry-forward override | Live balance math accounting for working hours (`formatDaysAndHours`, `calculateHalfYearlyOfficeLeave`); strict allocation validation bar; transactional bulk upsert (`leave_settlements`) |
+| **Offline-First PWA & Delta Sync** | Full offline read cache, queued leave/delete operations while disconnected, automatic reconnect sync with status toasts, resilient offline session recovery | IndexedDB wrapper (`offlineSync.ts`) with guaranteed transaction settlement & connection cleanup; incremental delta sync (`.gte('updated_at', lastSyncedAt)`); GET-only Service Worker (`sw.js`) disabled cleanly inside Tauri |
+| **Native Desktop App (Tauri v2)** | System tray background persistence (`Open Chuti` / `Close Chuti` / `Exit`), macOS dynamic Dock visibility (`Accessory` ↔ `Regular`), Windows double-click restore, native OS notifications, native save dialogs, signed auto-updater | Rust backend (`src-tauri/src/lib.rs`) free of panicking `.unwrap()` calls; `scripts/build-tauri.js` safely swaps API routes for static export; Supabase Realtime broadcast listener (`useDesktopNotifications`) |
+| **Reporting & Exports** | Personal leave statements, Admin Master Staff Report, Holiday Response Report (Paid vs. Reserve), and Settlements Report in **Excel (`.xls`)** and **PDF** | Escaped HTML table generation (`escapeHtml`), Blob URL revocation (`URL.revokeObjectURL`) to prevent memory leaks, iframe-based print flow (popup-blocker safe), and Tauri native file save via `@tauri-apps/plugin-dialog` & `plugin-fs` |
+
+### Application Routes
+
+| Route | Layout | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `/` | Root (`layout.tsx`) | Public Gate → Protected Dashboard | Renders the codename login screen when unauthenticated; once authenticated via Supabase Auth, renders the role-aware **Staff**, **Supervisor**, or **Admin** dashboard with skeleton loading states and slide-over/glassmorphic modals. |
+| `/login` | Root (`layout.tsx`) | Public (redirects to `/`) | Direct visits to `/login` redirect cleanly to `/` (`router.replace('/')`), where the unified `LoginPage` component handles codename-to-email resolution, password login, Forgot Password modal, and desktop download cards. |
+| `/api/resolve-email` | Serverless Route | Public (Rate-Limited) | Resolves a staff codename (username) to its registered Supabase Auth email via a service-role RPC. |
+| `/api/forgot-password` | Serverless Route | Public (Rate-Limited) | Marks a user's profile as pending password reset and notifies admins via Web Push & Tauri Realtime broadcast. |
+| `/api/send-push` | Serverless Route | Protected (Bearer JWT) | Dispatches Web Push notifications and Tauri desktop broadcasts to specific user IDs or role groups (`admins`, `supervisors`). |
+
+*(Runtime failures across the App Router tree are caught by [`src/app/error.tsx`](./src/app/error.tsx) with recovery retry and home navigation actions.)*
+
+### Performance & Security Highlights
+
+- **Verified Production Build (`npm run build` — Next.js `16.5.3` Turbopack):**
+  - Compiled in **`3.7s`**, TypeScript `6.0.3` strict check (`npx tsc --noEmit`) passed with **`0` errors**, ESLint `10.17.0` passed with **`0` errors / `0` warnings**, static prerender completed in **`470ms`**.
+  - Client JS bundle: **`18` chunks**, **`1,354.1 KB` raw / `359.8 KB` total gzipped** (largest chunk: `469.2 KB` raw / **`95.1 KB` gzipped**).
+  - Tauri static export (`npm run build:tauri`): compiled cleanly to `out/` in **`7.8s`**.
+- **Client & Session Security:**
+  - Enforces a **7-day session expiry window** (`session_start_time` / `last_access_time`) and a persistent **10-minute first-login password change deadline** (survives reloads via `localStorage`).
+  - All user-supplied values in Excel/PDF export templates pass through `escapeHtml()`.
+  - Vercel production deployment serves **`Strict-Transport-Security`** (`max-age=63072000; includeSubDomains; preload`), **`X-Frame-Options: DENY`**, **`X-Content-Type-Options: nosniff`**, and **`Referrer-Policy: strict-origin-when-cross-origin`**.
+- **State & Rendering Efficiency:**
+  - Memoized `DashboardContext` provider (`DashboardContext.tsx`), `O(1)` `Map` lookups in derived state & approval panels, `Promise.all` parallel data fetching, and single-run-per-session cache purging.
+
+---
+
+## Backend API Reference
+
+All API endpoints are Next.js Route Handlers under `src/app/api/`, deployed as Vercel Serverless Functions and shared with the Tauri desktop app via `getApiUrl()`. Every endpoint supports `OPTIONS` CORS preflight (`204 No Content`).
+
+### API Endpoints
+
+| Method | Endpoint | Auth | Description | Status Codes |
+| :--- | :--- | :--- | :--- | :--- |
+| `POST` | `/api/resolve-email` | Public (10 req/min per IP) | Maps a staff codename (`username`) to its registered Supabase email via `get_user_email_by_username` RPC (`service_role`). | `200`, `400`, `429`, `500` |
+| `POST` | `/api/forgot-password` | Public (5 req/min per IP) | Sets `profiles.password_reset_status = 'pending'` for a valid codename and alerts admins via Web Push + Tauri `os-push` broadcast. | `200`, `400`, `404`, `429`, `500` |
+| `POST` | `/api/send-push` | Bearer Supabase JWT | Verifies caller JWT, resolves target IDs & role tokens (`admins`, `supervisors`), broadcasts `os-push` to Tauri desktop clients, sends VAPID Web Push, and auto-purges expired (`404`/`410`) subscriptions. | `200`, `400`, `401`, `429`, `500` |
+| `OPTIONS` | `/api/*` | Public | Returns CORS preflight headers (`GET, POST, OPTIONS, DELETE`). | `204` |
+
+### Request Body Parameters
+
+*(All endpoints accept `Content-Type: application/json` payloads; no GET query-string endpoints are exposed.)*
+
+| Endpoint | Field | Type | Required | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `/api/resolve-email` | `username` | `string` | Yes | Employee codename (trimmed; case-insensitive lookup). |
+| `/api/forgot-password` | `username` | `string` | Yes | Employee codename (trimmed & uppercased) requesting admin password reset. |
+| `/api/send-push` | `userIds` | `string[]` | Yes | Array of recipient UUIDs and/or special role keywords (`"admins"`, `"supervisors"`). |
+| `/api/send-push` | `title` | `string` | Yes | Non-empty notification heading. |
+| `/api/send-push` | `body` | `string` | Yes | Non-empty notification message body. |
+| `/api/send-push` | `url` | `string` | No (default `"/"`) | Target navigation path when the browser push notification is clicked. |
+| `/api/send-push` | `tag` | `string` | No (default `"chuti-alert"`) | Optional browser notification grouping tag. |
+
+### Example JSON Responses
+
+**`POST /api/resolve-email` — `200 OK`**
+```json
+{
+  "email": "staff@example.com"
+}
+```
+
+**`POST /api/send-push` — `200 OK`**
+```json
+{
+  "success": true,
+  "sentCount": 2,
+  "totalCount": 2
+}
+```
+
+**`POST /api/forgot-password` — `200 OK`**
+```json
+{
+  "success": true
+}
+```
+
+**`400 Bad Request` (Invalid or missing payload)**
+```json
+{
+  "error": "Username is required"
+}
+```
+
+**`401 Unauthorized` (Missing or invalid Supabase JWT on `/api/send-push`)**
+```json
+{
+  "error": "Unauthorized: Invalid token"
+}
+```
+
+**`404 Not Found` (Unknown codename on `/api/forgot-password`)**
+```json
+{
+  "error": "Username (codename) not found"
+}
+```
+
+**`429 Too Many Requests` (Sliding-window rate limit exceeded)**
+```json
+{
+  "error": "Too many login attempts. Please wait a minute and try again."
+}
+```
+
+### Backend Security, Database & Engineering Highlights
+
+- **Bounded Sliding-Window Rate Limiting ([`apiUtils.ts`](./src/app/api/_lib/apiUtils.ts)):** Protects `/api/resolve-email` (10 req/min/IP), `/api/forgot-password` (5 req/min/IP), and `/api/send-push` (1 req/5s per regular `user`; `admin` and `supervisor` roles bypass cooldown for bulk approvals), with automatic stale-key pruning above 5,000 tracked entries to prevent memory leaks.
+- **Zero-Trust Auth & Clean Resource Teardown:** `/api/send-push` validates the caller's Supabase Bearer JWT via `supabaseWithAuth.auth.getUser(token)`, guards VAPID configuration, parses JSON safely without unhandled exceptions, avoids PII console logs, and removes Realtime broadcast channels in `finally` blocks.
+- **PostgreSQL Schema & RLS ([`supabase/schema.sql`](./supabase/schema.sql)):** 5 core tables (`profiles`, `chuti`, `govt_holiday_responses`, `push_subscriptions`, `leave_settlements`) with Row-Level Security, partial unique indexes (`unique_user_date` where `deleted_at IS NULL`), `INTERVAL`-typed leave hours, auto-updated `updated_at` triggers for delta sync, Realtime publication on live tables, and `SECURITY DEFINER` RPCs (`create_new_user`, `delete_user_by_id`, `admin_update_user_credentials`, `admin_insert_chuti_records_bulk`, `get_user_email_by_username`, push subscription helpers).
+- **Dependency Security Audit (`npm audit`):**
+  - **Production runtime (`npm audit --omit=dev`):** **0 high / 0 critical** (`1` transitive moderate advisory in `baseline-browser-mapping` via `next`, non-exploitable at runtime).
+  - **Full dependency tree (`npm audit`, 484 packages):** `0` direct vulnerabilities (`13` transitive advisories inside ESLint/Tauri dev tooling).
+
+---
+
+## Tech Stack
+
+| Layer | Technologies & Verified Versions |
 | :--- | :--- |
-| **Frontend** | React 19, Next.js 16 (App Router), TypeScript, Tailwind CSS, Lucide Icons |
-| **Database & Auth** | Supabase (PostgreSQL), Postgres Row-Level Security (RLS), Triggers, PG Functions, RPCs |
-| **Offline Sync** | IndexedDB API, Service Worker API |
-| **Notifications** | Web Push API, `web-push` Node Library, VAPID Keys |
+| **Frontend & UI** | Next.js `16.5.3` (App Router, Turbopack), React `19.3.1`, TypeScript `6.0.3`, Tailwind CSS `4.3.5`, Lucide React `1.97.0`, React Hot Toast `2.6.1` |
+| **Backend & Database** | Next.js Route Handlers (Vercel Serverless), Supabase JS `2.121.0`, PostgreSQL (RLS, Triggers, `SECURITY DEFINER` RPCs, Realtime) |
+| **Offline & Messaging** | IndexedDB API (`offlineSync.ts`), Service Worker API (`sw.js`, Web App Manifest), Web Push API (`web-push` `4.0.0`, VAPID) |
+| **Native Desktop** | Tauri `2.13.1` (Rust `2021` edition, `tauri-build` `2.8.1`), Tauri Plugins (`dialog` `2.9.0`, `fs` `2.8.0`, `notification` `2.8.1`, `process` `2.4.0`, `updater` `2.14.1`, `log` `2.10.2`) |
+| **Quality, Monitoring & CI/CD** | ESLint `10.17.0` (`eslint-config-next` `16.5.3`), Vercel Hosting & `@vercel/speed-insights` `2.1.1`, GitHub Actions (Node `22` LTS + Rust stable matrix) |
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```text
-chuti/
-├── public/                 # PWA Icons, manifest.webmanifest, and sw.js (GET-only caching)
+chuti-leave-tracker/
+├── .github/workflows/
+│   └── tauri-build.yml               # Windows & macOS Tauri CI/CD release pipeline
+├── docs/
+│   └── preview.png                   # Verified 1280x900 live app preview screenshot
+├── public/
+│   ├── manifest.json                 # PWA manifest & app icon definitions
+│   ├── sw.js                         # Network-first GET-only Service Worker + Push handler
+│   └── icon-*.png / icon.svg         # PWA & web icons
+├── scripts/
+│   └── build-tauri.js                # Temporarily moves src/app/api for static Tauri export
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   └── send-push/  # Push API handler with 5-second rate limiting
-│   │   │       └── route.ts
-│   │   ├── login/          # Login panel with username-to-email mapping & password toggle
-│   │   │   └── page.tsx
-│   │   ├── globals.css     # Dark-mode glassmorphic theme definitions
-│   │   ├── layout.tsx
-│   │   └── page.tsx        # Core App Dashboard (Glassmorphic modals, stats, filters, tables)
-│   ├── js/                 # Organized directory for diagnostic and maintenance scripts
-│   └── utils/
-│       ├── offlineSync.ts  # IndexedDB store, fetch, and connection leak-free background sync
-│       ├── supabase.ts     # Supabase Client configuration
-│       └── webPushHelper.ts# Push notification registration and helper routines
+│   │   │   ├── _lib/apiUtils.ts      # Shared CORS, client IP, and bounded rate limiter
+│   │   │   ├── forgot-password/      # POST password reset request + admin push/broadcast
+│   │   │   ├── resolve-email/        # POST codename -> email lookup via service_role RPC
+│   │   │   └── send-push/            # POST JWT-protected Web Push + Tauri broadcast
+│   │   ├── login/page.tsx            # Codename login UI, Forgot Password, desktop downloads
+│   │   ├── error.tsx                 # App Router error boundary
+│   │   ├── globals.css               # Tailwind CSS v4 custom slate/amber/emerald theme tokens
+│   │   ├── layout.tsx                # Root layout, dark/light theme bootstrap, SpeedInsights
+│   │   ├── page.tsx                  # Main Dashboard container & auth gate
+│   │   └── pwa-register.tsx          # Service Worker registration (auto-skipped in Tauri)
+│   ├── components/
+│   │   ├── modals/                   # 19 role-specific modals (leaves, approvals, settlements, staff)
+│   │   ├── AdminDashboardView.tsx    # Admin master view, reports & staff drill-down
+│   │   ├── AdminSettlementsPanel.tsx # Half-yearly & instant leave settlements management
+│   │   ├── AppUpdater.tsx            # Tauri native in-app auto-updater prompt
+│   │   ├── DashboardModals.tsx       # Centralized modal orchestration via DashboardContext
+│   │   ├── LeavesRecordsTable.tsx    # Filterable leave history & action controls
+│   │   ├── StaffMasterTable.tsx      # Company-wide staff leave & overtime summary table
+│   │   └── UserDashboardView.tsx     # Employee dashboard, holiday banners & quota cards
+│   ├── contexts/
+│   │   └── DashboardContext.tsx      # Strongly typed shared dashboard context
+│   ├── hooks/                        # 10 domain hooks (data/delta sync, chuti, adjustments, admin, exports, notifications)
+│   ├── types/index.ts                # Shared TypeScript interfaces & domain union types
+│   └── utils/                        # dashboardHelpers, offlineSync, exportHelper, validator, apiUrlHelper, webPushHelper, supabase
+├── src-tauri/
+│   ├── src/lib.rs                    # Tauri v2 setup, system tray, macOS Dock & plugin hooks
+│   ├── capabilities/default.json     # Tauri v2 sandbox capability permissions
+│   ├── Cargo.toml                    # Rust crate & Tauri plugin manifest
+│   └── tauri.conf.json               # Bundle metadata, window config & signed updater endpoint
 ├── supabase/
-│   └── schema.sql          # Unified database schema setup (tables, triggers, policies, and RPC functions)
-├── eslint.config.mjs       # ESLint configurations with global ignores
-├── package.json
-│── tsconfig.json
+│   └── schema.sql                    # Complete PostgreSQL schema, RLS policies, triggers & RPCs
+├── .env.local.example                # Environment variable template
+├── next.config.ts                    # Dual web (SSR/API) & Tauri (`output: 'export'`) config
+└── package.json                      # Scripts & locked dependencies
 ```
 
 ---
 
-## 🗄️ Database Schema Details
-
-The database is built on PostgreSQL with strict Row Level Security (RLS) policies.
-
-### Tables
-1.  **`public.profiles`**: Contains employee metadata (roles, usernames, default sign-in/out times, and supervisor requirements). Linked to `auth.users` via a Postgres trigger (`on_auth_user_created`) that auto-populates the profile upon signup.
-2.  **`public.Chuti`**: Holds attendance logs and leave records. Contains date-uniqueness constraints (`unique_user_date`) to prevent duplicate entries and fields utilizing Postgres `INTERVAL` types for precise hour calculations.
-3.  **`public.push_subscriptions`**: Holds VAPID push endpoints, auth tokens, and browser public keys for individual users.
-
-### Row Level Security (RLS) Summary
-*   **Users**: Can read/write their own profiles and chuti entries.
-*   **Supervisors**: Can read all profiles/Chuti and approve/reject entries for their staff.
-*   **Admins**: Possess full read/write permissions for all profiles, Chuti entries, and system configurations.
-
----
-
-## 💻 Local Development Setup
-
-### 1. Prerequisites
-*   Node.js (v18 or higher)
-*   A Supabase project setup
-
-### 2. Database Initialization
-Run the unified database SQL script in your Supabase SQL Editor:
-1.  Execute the entire content of `supabase/schema.sql` (Creates all tables, columns, indexes, RLS policies, triggers, and RPC helper functions).
-
-### 3. Environment Setup
-Create a `.env.local` file in the root directory:
-```env
-# Supabase Configuration
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_public_key
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
-
-# Web Push (VAPID) Configuration
-NEXT_PUBLIC_VAPID_PUBLIC_KEY=your_vapid_public_key
-VAPID_PRIVATE_KEY=your_vapid_private_key
-```
-
-*Note: You can generate VAPID keys using the command `npx web-push generate-vapid-keys`.*
-
-### 4. Running the App
-Install dependencies and run the development environment:
-```bash
-# Install packages
-npm install
-
-# Start Next.js development server
-npm run dev
-
-# Check Linting
-npm run lint
-
-# Build optimized production bundle
-npm run build
-```
-
----
----
-
-# 🌟 ছুটি (Chuti) — রোল-ভিত্তিক অফিস অ্যাটেনডেন্স অ্যান্ড লিভ ট্র্যাকার (Bangla Version)
-
-**Next.js (TypeScript)** এবং **Supabase (PostgreSQL)** দিয়ে তৈরি একটি আধুনিক, প্রিমিয়াম এবং অফলাইন-ফার্স্ট প্রোগ্রেসিভ ওয়েব অ্যাপ (PWA)। এটি মূলত অফিসের কর্মকর্তাদের প্রতিদিনের সাইন-ইন/আউট, কাজের সময় ট্র্যাকিং এবং রোল অনুযায়ী ছুটির অনুমোদন ও সমন্বয়ের (ফুল ডে লিভ, শর্ট লিভ, ওভারটাইম এবং রিজার্ভ হলিডে) কাজগুলো গাণিতিক নিখুঁততায় স্বয়ংক্রিয় করার জন্য ডিজাইন করা হয়েছে।
-
----
-
-## 🚀 মূল ফিচারসমূহ
-
-### 👤 কর্মকর্তা (Staff) ড্যাশবোর্ড
-*   **কাজের সময় ট্র্যাকিং**: দৈনিক মোট কাজের ঘণ্টা এবং ব্রেকের সময় সরাসরি ট্র্যাকিং।
-*   **সাইন-ইন / সাইন-আউট**: এক ক্লিকে সাইন-ইন/আউট করার সুবিধা এবং কাস্টম ডিফল্ট সময় সেট করা।
-*   **ছুটির আবেদন**: ৪ ধরণের ছুটির (ফুল লিভ, শর্ট লিভ, ওভারটাইম এবং রিজার্ভ হলিডে) আবেদন প্রক্রিয়া।
-*   **সরকারি ছুটির সিদ্ধান্ত (Get Paid vs Reserve)**: যার প্রোফাইলে সরকারি ছুটির রিজার্ভ অপশন চালু আছে, সে নোটিফিকেশন ব্যানার থেকে সরাসরি 'Reserve' বা 'Get Paid' নির্বাচন করতে পারবে। আর যার রিজার্ভ অপশন বন্ধ আছে, সে সরাসরি নোটিফিকেশন পাবে যে ছুটির পেমেন্ট বেতনের সাথে যোগ হবে। উভয় ক্ষেত্রেই অপ্রয়োজনীয় বাড়তি নোটিফিকেশন বা জটিলতা এড়ানো হয়েছে এবং এডমিন নোটিফিকেশন প্যানেলে শুধুমাত্র রিজার্ভ অপশন অন থাকা ব্যবহারকারীদের পছন্দগুলো রিয়েল-টাইমে দেখতে পাবেন।
-*   **বাল্ক ফুল লিভ এন্ট্রি ও একক অনুমোদন**: "Full Leave" সিলেক্ট করলে প্লাস (+) আইকন বোতামের সাহায্যে এক ক্লিকে সর্বোচ্চ ১০টি অতিরিক্ত তারিখ যোগ করার সুবিধা। ডুপ্লিকেট তারিখ নির্বাচন রোধের লাইভ সতর্কতা এবং প্রতিটি তারিখের আলাদা রেকর্ড একটি কমন `bulk_id` সহ ডাটাবেজে সংরক্ষিত হওয়ার সুবিধা। এছাড়া, সুপারভাইজার এবং অ্যাডমিনের এপ্রুভাল প্যানেলে এটিকে একক রিকোয়েস্ট (কমা দিয়ে তারিখগুলো সাজিয়ে) হিসেবে দেখাবে এবং মাত্র **এক ক্লিকে সম্পূর্ণ বাল্ক প্যাকেজটি অ্যাপ্রুভ বা রিভিশনে পাঠানো যাবে**।
-*   **ছুটি সমন্বয় (Adjustment)**: কাজের অতিরিক্ত ঘণ্টা (Overtime) বা জমে থাকা রিজার্ভ ডে দিয়ে শর্ট লিভ অ্যাডজাস্ট করার রিকোয়েস্ট পাঠানো।
-*   **ব্যক্তিগত ফিল্টারিং প্যানেল**: বছর-লকড ক্যালেন্ডার এবং ক্যাটাগরি দিয়ে নিজের ছুটির রেকর্ড ফিল্টার করা।
-*   **এক্সপোর্ট সুবিধা**: ফিল্টার করা সমস্ত ডেটা এক ক্লিকে Excel ফরম্যাটে ডাউনলোড করার সুবিধা।
-*   **রিয়েল-টাইম সিঙ্ক**: এডমিন প্যানেল এবং ইউজারের ড্যাশবোর্ডের মধ্যে ইনস্ট্যান্ট ডেটা সিঙ্ক্রোনাইজেশন।
-
-### 👥 সুপারভাইজার (Supervisor) প্যানেল
-*   **আবেদন ব্যবস্থাপনা**: নিজের টিমের সদস্যদের ছুটির আবেদন, প্রোফাইল আপডেট বা অ্যাডজাস্টমেন্টের অনুরোধ অনুমোদন অথবা প্রত্যাখ্যান করা।
-*   **অনুমোদন চেইন**: সুপারভাইজার থেকে এডমিন পর্যন্ত ধাপে ধাপে আবেদন যাওয়ার প্রসেস (`pending_supervisor` -> `approved_by_supervisor` -> `approved`)।
-
-### 🔑 এডমিন (Admin) ড্যাশবোর্ড
-*   **মাস্টার সামারি টেবিল**: প্রতিষ্ঠানের সকল স্টাফদের মোট ছুটির হিসাব ও ব্যালেন্স এক নজরে দেখার মাস্টার প্যানেল।
-*   **ইউজার অ্যাকাউন্ট কন্ট্রোল**: নতুন স্টাফ তৈরি করা, পাসওয়ার্ড রিসেট বা কোডনেম আপডেট করার সরাসরি প্যানেল।
-*   **সরকারি ছুটির রেসপন্স রিপোর্ট ও এক্সপোর্ট**: কর্মকর্তাদের পেমেন্ট বা রিজার্ভ করার সিদ্ধান্তগুলো সহজে অনুসন্ধান করার জন্য সার্চ ফিল্টার প্যানেল এবং এক ক্লিকে Excel ও PDF ফরম্যাটে রিপোর্ট ডাউনলোড করার প্যানেল।
-*   **আইন কানুন কাস্টমাইজেশন**: কর্মকর্তা অনুযায়ী রুলস পরিবর্তন করা (যেমন: ওভারটাইম অন/অফ করা, রিজার্ভ ডে অ্যাক্সেস বা সুপারভাইজার অ্যাপ্রুভাল বাধ্যতামূলক করা)।
-*   **কুইক অ্যাডজাস্টমেন্ট**: এডমিন প্যানেল থেকে সরাসরি যেকোনো ইউজারের ছুটি ইনস্ট্যান্ট অ্যাডজাস্ট করে দেওয়া (কোনো প্রকার পেন্ডিং অ্যাপ্রুভালের প্রয়োজন ছাড়া)।
-*   **মাস্টার ডেটা এক্সপোর্ট**: প্রতিষ্ঠানের সকল কর্মকর্তাদের ছুটির সামগ্রিক ডেটাবেজ এক ক্লিকে Excel-এ ডাউনলোড করা।
-
-### 📶 অফলাইন-ফার্স্ট ও রিয়েল-টাইম প্রযুক্তি (PWA)
-*   **সার্ভিস ওয়ার্কার (`sw.js`)**: অফলাইনেও অ্যাপটি লোড হতে সাহায্য করে। এতে ক্যাশ পয়জনিং রুখতে কেবল GET রিকোয়েস্ট ক্যাশ করা হয়।
-*   **IndexedDB ব্যাকআপ (`offlineSync.ts`)**: ইন্টারনেট চলে গেলে ইউজারের সাইন-ইন/আউট এবং ছুটির রিকোয়েস্ট লোকাল ডিভাইসে ব্যাকআপ রাখে। ডাটাবেজ কানেকশন লিক ও ডুপ্লিকেট সিঙ্ক সম্পূর্ণ নিষ্ক্রিয় করা হয়েছে।
-*   **ব্যাকগ্রাউন্ড সিঙ্ক ও রিকানেক্ট টোস্ট**: ইন্টারনেট পুনরায় চালু হওয়ার সাথে সাথেই লোকাল ডেটা স্বয়ংক্রিয়ভাবে ডেটাবেজে পাঠিয়ে দেয় এবং স্ক্রিনে রিকানেক্ট সাকসেস টোস্ট শো করে।
-*   **পুশ নোটিফিকেশন**: ইউজারের আবেদন এডিট, রিজেক্ট বা অ্যাপ্রুভ হলে ব্রাউজারে সরাসরি ইনস্ট্যান্ট পুশ নোটিফিকেশন এলার্ট চলে যায়।
-
-### 🎨 আধুনিক UI/UX এবং সিকিউরিটি আপডেট
-*   **গ্লাস-মরফিজম মডাল**: ডিলিট, সমন্বয় এবং ক্যানসেল কনফার্মেশন মডালগুলোকে আধুনিক ব্লার ও শ্যাডো ইফেক্ট (`backdrop-blur-md bg-slate-900/80 border-slate-800`) দেওয়া হয়েছে।
-*   **স্ক্রোল-সেফ মডাল ডিজাইন**: ইনপুট ফর্ম এবং সেটিংস মডালগুলোতে (প্রোফাইল সেটিংস, নতুন ছুটির এন্ট্রি, স্টাফ যুক্ত করা, ক্রেডেনশিয়াল এডিট) `overflow-y-auto` এবং ডাইনামিক সেন্টারিং যুক্ত করা হয়েছে। এর ফলে কম রেজোলিউশন বা মনিটর জুম করা থাকলেও মডাল কেটে না গিয়ে সম্পূর্ণ স্ক্রোলযোগ্য থাকে।
-*   **মাইক্রো-অ্যানিমেশন**: প্রতিটি অ্যাকশন বাটনে হোভার ও ক্লিকের সময়ে ইন্টারেক্টিভ ও স্মুথ স্কেল ট্রানজিশন ইফেক্ট বসানো হয়েছে।
-*   **পাসওয়ার্ড টোগল বাটন**: লগইন করার সুবিধার্থে পাসওয়ার্ড ফিল্ডের ডানে চোখ আইকনযুক্ত শো/হাইড বাটন যোগ করা হয়েছে।
-*   **পিনপয়েন্ট অটো-লগআউট টাইমার**: নতুন ইউজার লগইনের পর ১০ মিনিটের মধ্যে পাসওয়ার্ড পরিবর্তন না করলে স্বয়ংক্রিয়ভাবে লগআউট সম্পন্ন হবে। ব্রাউজার রিলোড বা স্লিপ মোডে গেলেও `localStorage` টাইমস্ট্যাম্পের কারণে টাইমার রিসেট হবে না। জরুরী প্রস্থানে সহায়তার জন্য ফার্স্ট-টাইম পাসওয়ার্ড মডালে সরাসরি লগআউট করার বোতাম যুক্ত রয়েছে।
-*   **এপিআই রেট লিমিট ও বাইপাস**: প্রতি ব্যবহারকারী ৫ সেকেন্ডে ১ বারের বেশি পুশ রিকোয়েস্ট করতে পারবে না, তবে এডমিন ও সুপারভাইজাররা এই উইন্ডো লিমিট থেকে মুক্ত থাকবেন যাতে বাল্ক রিকোয়েস্ট সহজে পাঠানো যায়।
-*   **স্ট্যাকড পুশ নোটিফিকেশন**: নোটিফিকেশন ওভাররাইট হওয়া রোধ করতে স্ট্যাটিক ট্যাগ সরিয়ে একাধিক নোটিফিকেশন একসাথে স্ক্রিনে স্ট্যাক বা শো করার ব্যবস্থা করা হয়েছে।
-*   **সরাসরি ও অনুক্রমিক নোটিফিকেশন ট্রিগার:**
-    *   ছুটির আবেদন বা রিভিশন সাবমিট করা হলে সুপারভাইজার ও এডমিন উভয়েই পুশ নোটিফিকেশন পাবেন (যদি সুপারভাইজার এপ্রুভাল অন থাকে)।
-    *   ইউজারের প্রোফাইল পরিবর্তনের আবেদনের জন্য এডমিনরা এবং এডমিনের সিদ্ধান্ত অনুযায়ী সংশ্লিষ্ট স্টাফ মেম্বার সাথে সাথে পুশ নোটিফিকেশন পাবেন।
-    *   এডমিন সরাসরি ছুটির তথ্য এডিট বা সমন্বয় অ্যাপ্রুভ করলে সংশ্লিষ্ট স্টাফ মেম্বার সাথে সাথে পুশ নোটিফিকেশন পাবেন।
-
----
-
-## 🛠️ টেকনোলজি স্ট্যাক
-
-*   **ফ্রন্টএন্ড**: React 19, Next.js 16 (App Router), TypeScript, Tailwind CSS, Lucide Icons
-*   **ডেটাবেজ ও অথেন্টিকেশন**: Supabase (PostgreSQL), Postgres Row-Level Security (RLS), Triggers, PG Functions, RPCs
-*   **অফলাইন সিঙ্ক**: IndexedDB API, Service Worker API
-*   **নোটিফিকেশন ইঞ্জিন**: Web Push API, `web-push` Node Library, VAPID Keys
-
----
-
-## 💻 লোকাল রান করার নিয়মাবলী
-
-১. গিটহাব থেকে ক্লোন করে `npm install` দিয়ে প্যাকেজগুলো ইন্সটল করে নিন।
-২. আপনার Supabase প্রোজেক্টের SQL এডিটরে গিয়ে একত্রিত ডাটাবেজ স্ক্রিপ্ট `supabase/schema.sql`-এর সম্পূর্ণ কোডটি রান করুন (এটি প্রোফাইল, ছুটি, নোটিফিকেশন সাবস্ক্রিপশন এবং সমস্ত পলিসি/ফাংশন একসাথে তৈরি করবে)।
-৩. প্রজেক্টের রুটে `.env.local` ফাইল তৈরি করে আপনার Supabase এবং VAPID Credentials বসিয়ে দিন:
-```env
-# Supabase Configuration
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_public_key
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
-
-# Web Push (VAPID) Configuration
-NEXT_PUBLIC_VAPID_PUBLIC_KEY=your_vapid_public_key
-VAPID_PRIVATE_KEY=your_vapid_private_key
-```
-৪. রান করার জন্য টার্মিনালে কমান্ড ব্যবহার করুন:
-   *   লোকাল রান: `npm run dev`
-   *   বিল্ড টেস্ট: `npm run build`
-   *   লিন্ট টেস্ট: `npm run lint`
-
----
-
-## 🖥️ Desktop Application (Tauri Integration)
-
-We have integrated **Tauri v2** to package **Office Chuti Tracker** as a native desktop application for **Windows** and **macOS** (Intel & Apple Silicon).
+## Local Development Setup
 
 ### Prerequisites
 
-To develop or build the desktop app locally, you need:
-- **Rust**: Install from [rustup.rs](https://rustup.rs/).
-- **Platform Development Tools**:
-  - **Windows**: Install Microsoft Visual Studio with the "Desktop development with C++" workload.
-  - **macOS**: Install Xcode Command Line Tools via `xcode-select --install`.
+- **Node.js `22+`** (LTS) and **npm**
+- A **Supabase** project (PostgreSQL + Auth + Realtime enabled)
+- *(Optional — for native desktop builds)* **Rust `1.77.2+`** ([rustup.rs](https://rustup.rs/)), plus Visual Studio C++ Build Tools (Windows) or Xcode Command Line Tools (macOS)
 
-### Development & Build Commands
+### 1. Clone & Install
 
-- **Run Dev Environment (Desktop Window)**:
-  ```bash
-  npm run tauri dev
-  ```
-- **Build Native Installers**:
-  - For local platform build:
-    ```bash
-    npm run tauri build
-    ```
-  - For cross-compiling macOS Intel target (on macOS):
-    ```bash
-    npm run tauri build -- --target x86_64-apple-darwin
-    ```
-  - For cross-compiling macOS Apple Silicon target (on macOS):
-    ```bash
-    npm run tauri build -- --target aarch64-apple-darwin
-    ```
+```bash
+git clone https://github.com/kamru1i/chuti-leave-tracker.git
+cd chuti-leave-tracker
+npm install
+```
 
-### Automated GitHub Releases (CI/CD)
+### 2. Initialize Supabase Database
 
-An automated build pipeline is configured in [.github/workflows/tauri-build.yml](file:///.github/workflows/tauri-build.yml).
-Upon pushing to branches (`main`, `master`) or creating a version tag (e.g. `v2.0.2`), GitHub Actions will:
-1. Export Next.js static files (`out/` directory).
-2. Set up Rust toolchains.
-3. Compile three native target applications:
-   - **Windows (x64)** `.msi` / `.exe` installer.
-   - **macOS Intel (x86_64)** `.dmg` installer.
-   - **macOS Apple Silicon (aarch64)** `.dmg` installer.
-4. Automatically attach the build installers to the draft release on GitHub under the current version (e.g., `v2.0.2`).
+Open your Supabase project's **SQL Editor** and run the full contents of [`supabase/schema.sql`](./supabase/schema.sql) to provision all tables, indexes, Row-Level Security policies, Realtime publications, triggers, and RPC functions.
+
+### 3. Configure Environment Variables
+
+Copy the template and populate your keys (generate VAPID keys with `npx web-push generate-vapid-keys`):
+
+```bash
+cp .env.local.example .env.local
+```
+
+#### Environment Variables
+
+| Variable | Description | Example / Default |
+| :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project REST/Realtime URL (client & server) | `https://your-project.supabase.co` |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase public `anon` key used with RLS (client & server) | `your_supabase_anon_public_key` |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase `service_role` secret key (server-side API routes only; **never expose client-side**) | `your_supabase_service_role_key` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Public VAPID key for browser Web Push subscription | `your_vapid_public_key` |
+| `VAPID_PRIVATE_KEY` | Private VAPID key for signing Web Push payloads (server-side only) | `your_vapid_private_key` |
+| `NEXT_PUBLIC_API_BASE_URL` | *(Optional)* Override remote API base URL used by production Tauri desktop builds | `https://chuti-kamru1i.vercel.app` *(default fallback in code: `https://chuti-git-main-kamrulislam2s-projects.vercel.app`)* |
+| `IS_TAURI_BUILD` | *(Build flag)* Set to `true` automatically by `npm run build:tauri` to enable Next.js `output: 'export'` | `false` *(default)* |
+
+### 4. Run & Verify Locally
+
+```bash
+# Start Next.js web development server (http://localhost:3000)
+npm run dev
+
+# Run TypeScript check & ESLint
+npx tsc --noEmit
+npm run lint
+
+# Build production web app (SSR + API routes)
+npm run build
+
+# Build static export for Tauri desktop packaging
+npm run build:tauri
+
+# (Optional) Launch Tauri v2 native desktop dev window or build installer
+npm run tauri dev
+npm run tauri build
+```
 
 ---
 
-## 📜 Version History / Changelog
+## CI/CD & Deployment
 
-### 🚀 v2.0.6 (Latest)
-* **Dynamic Review Period Defaults**: Added dynamic fallback selection for review periods under the Review & Settlements panel based on the current calendar month.
-* **Leave Carryover Calculations Fix**: Resolved carryover calculation anomalies where H1 leaves were automatically carried over to H2 without a processed H1 settlement.
+- **Web & Serverless API (Vercel):**
+  - Connected directly to `kamru1i/chuti-leave-tracker`: pushes to `main` automatically deploy to production (**[chuti-kamru1i.vercel.app](https://chuti-kamru1i.vercel.app)**), and pull requests generate isolated Vercel Preview deployments.
+  - Real-user performance telemetry is monitored with `@vercel/speed-insights`.
+- **Native Desktop Releases (GitHub Actions — [`.github/workflows/tauri-build.yml`](./.github/workflows/tauri-build.yml)):**
+  - Triggered on pushes to `main` / `master`, `v*` version tags, or manual `workflow_dispatch`.
+  - Runs a 3-target matrix on **Node.js `22` LTS** and **Rust `stable`**:
+    - **Windows (`x64`)**: `.exe` / `.msi` installers
+    - **macOS Intel (`x86_64-apple-darwin`)**: `.dmg` installer
+    - **macOS Apple Silicon (`aarch64-apple-darwin`)**: `.dmg` installer
+  - Generates cryptographically signed updater artifacts (`latest.json`) and publishes installers automatically to **[GitHub Releases](https://github.com/kamru1i/chuti-leave-tracker/releases)**.
 
-### 🚀 v2.0.5
-* **OS-Specific Tray Customizations**: Added a dynamic Open/Close Chuti option depending on whether the application window is visible or hidden.
-* **Windows Click Handler**: Set Windows double-left click to open the app window, single-left click to do nothing, and single-right click to show the tray menu.
-* **macOS Click Handler**: Left or right single-click on the tray menu icon will only display the context menu rather than automatically opening the app.
+---
 
-### 🚀 v2.0.4
-* **Background Executions**: Enabled background persistence in Tauri on Windows and macOS. When the window is closed, it hides to the tray and remains active to deliver real-time notifications.
-* **Tray Context Menu**: Implemented a system tray/menu bar right-click menu with "Open Chuti" (shows and focuses window) and "Exit" (quits application completely) options.
-* **macOS Dynamic Dock Management**: Seamlessly show/hide the macOS Dock icon matching window visibility (hides Dock icon in `Accessory` mode when hidden, shows Dock icon in `Regular` mode when window is opened) to maintain a premium macOS native utility design.
+## Author
 
-### 🚀 v2.0.3
-* **Tray Icon Fix**: Resolved the missing tray icon bug on Windows & macOS desktop apps.
-* **Native Desktop Notifications**: Integrated direct native notification triggers using Tauri APIs and optimized backend API workflows to broadcast realtime events to active desktop screens immediately.
-* **Chrome Multi-Account Push Fix**: Addressed RLS delete policy conflicts on the `push_subscriptions` table to prevent constraint failures when switching user profiles on Chrome.
-* **Sleek Settings UX Polish**: Redesigned the settings screen to place a compact \"Test\" button right next to the Desktop Notifications toggle bell icon.
-
-### 🚀 v2.0.2
-* **Alignment Fixes**: Center-aligned middle columns (Codename, Role, Full/Short Leave, Overtime) in StaffMasterTable for Admin dashboard, and center-aligned all columns in LeavesRecordsTable for User dashboard.
-
-### 🚀 v2.0.1
-* **Visual Polish**: Fixed a loading spinner bug where container backgrounds caused a dark grey horizontal shadow band overlay by changing the layout and loading class wrappers to match the body's pure black background perfectly.
-
-### 🚀 v2.0.0
-* **Tauri Native Desktop Notifications**: Enabled native notification capabilities (`"notification:default"`) in Tauri v2 sandbox configuration for full Windows and macOS desktop notification support.
-* **Realtime Broadcast Integration**: Integrated native notifications with Supabase realtime broadcast system.
-
-### 🚀 v1.2.0
-* **Custom Carry Forward Directions**: Added carry-forward directions selection (H1 to H2 vs H2 to Next Year's H1) with target period dynamic saves.
-* **Manual Override Validation**: Enforced validation that manual carry-forward override days must be greater than 0.
-* **Advanced Deficit Resolution Options**: Implemented independent deficit resolution options including Salary Deduction, Adjust with H2 Office Leave (H1 records), Adjust with Next Year's H1 Quota (H2 records), and Adjust with Holiday/Eid Reserves (creating/updating second settlement records dynamically).
-* **Notification Polish**: Improved processed settlement notification descriptions for negative balance resolutions.
-
-### 🚀 v1.1.1
-* **Unified Database Schema**: Consolidated all database migration SQL scripts into the base `supabase/schema.sql` file and removed redundant migration files.
-* **Database Default Bug Fix**: Fixed a mismatch where `leave_settlements.status` defaulted to `'pending'` in the schema but was restricted to `('initiated', 'responded', 'processed')` in constraints, changing the default to `'initiated'`.
-
-### 🚀 v1.1.0
-* **Premium Skeleton Loaders**: Replaced full-screen and inline spinners with high-fidelity, shimmering table and dashboard skeletons across all major sections (Leaves, Staff list, Settlements, and Admin dashboard).
-* **Layout Shift Prevention**: Prevented page shifts on reload/load by properly gating layout renders with conditional loading blocks.
-* **Profile Header Parentheses Bug Fix**: Resolved empty parenthesis `()` text rendering in the Admin dashboard profile header when loading profiles.
-* **Syntax & Type Safety Checks**: Fixed small syntax bugs and fully validated build compile checks.
-
-### 🚀 v1.0.0
-* **Delta Sync Implementation**: Integrated complete Delta sync mechanisms. On subsequent updates, the client only queries records modified since the last sync (`.gte('updated_at', lastSyncedAt)`) and merges updates dynamically into cache, significantly reducing bandwidth and payload sizes.
-* **Cache Integrity Overhaul**: Replaced destructive full cache clearing calls with targeted upserts (`upsertCacheItem` and `mergeCacheData`) to prevent losing supervisor/admin cached profiles.
-* **Graceful Offline Session Recovery**: Added resilient timeout and catch-block recovery paths in `fetchSession` to prevent redirection to `/login` when offline users experience JWT token expiration.
-* **English Conflict Resolution Toasts**: Standardized and translated all offline sync warnings and conflict notifications from Bengali to English, featuring an 8-second visibility duration.
-* **Localized App Details**: Translated all application titles, short titles, and push fallback prompts in `manifest.json` and `sw.js` to English.
-* **PWA Offline Asset Optimization**: Added PWA configuration manifest, icons, and vector logo files directly to the pre-caching asset lists in the custom Service Worker.
-
-### 🚀 v0.1.7
-* **macOS Production Network Fix**: Resolved a webview routing issue where macOS production protocol was misidentified as local dev environment, causing login failures.
-* **Tauri Native File Save**: Integrated native dialog and filesystem plugins to allow users to securely save Excel exports directly to their folder choice.
-* **Embedded Iframe PDF Printing**: Replaced popups with an embedded iframe print flow to bypass webview popup blocker limitations.
-* **Desktop UI Clean Up**: Hidden all download banners and links when the app is running in the desktop Tauri context.
-* **Offline Build Speed Up**: Removed unused Google Fonts dependency for offline-compatible builds and faster compile times.
-
-### 🚀 v0.1.6
-* **Three-Way Split Settlements**: Implemented detailed split allocations (Carry Forward, Cash Payment, Adjust with other leaves) for Year-End settlements with real-time progress bar feedback and validation check constraints.
-* **Selection Flicker Bug Fix**: Synchronous lazy state initialization from props implemented inside settlements editing to eliminate UI flicker.
-* **Unified Action Loader Spinners**: Added button loading indicator spinners (`RefreshCw` icon), disabled interactions, and layout stability improvements for Cancel Adjustment, Edit Record, Holiday choice actions, and other modals.
-* **Relaxed Password Validations**: Removed strict digit/letter constraint rules on passwords while capping the length bounds securely between 6 to 12 characters.
-* **Settlement Clear Filter Option**: Added search and instant clear filters inside the settlements reports listing.
-
-### 🚀 v0.1.5
-* **Windows/macOS Startup Hang Fix**: Disabled PWA Service Worker (`sw.js`) registration in the Tauri desktop app context and added automatic unregistration of any old service worker instances to resolve cold boot white-screen issues.
-* **Safe Session Initialization**: Added a 4-second timeout protection (`Promise.race`) in Supabase getSession calls to prevent loading overlays from hanging indefinitely during poor network start-up.
-* **macOS Bundle Warning Fix**: Changed tauri bundle identifier to `com.Chuti.tracker` to avoid collision warnings.
-* **Dynamic Eid Holiday Remaining Cards**: User dashboard now dynamically displays stats cards for Eid-ul-Fitr and Eid-ul-Adha holiday quotas if the user has remaining days (auto-hiding when fully adjusted or 0).
-* **Modal Loader Integrations**: Added loading spinner states inside AddLeaveModal and AdminAddLeaveModal to prevent async rendering glitches.
-* **Database Schema Fix**: Relocated ALTER PUBLICATION statement in schema.sql to prevent database query errors on clean setup.
-
-### 🚀 v0.1.4
-* **Maximized Window on Launch**: The desktop app now launches in maximized state by default (filling the screen while keeping taskbar and title controls visible).
-* **High-Quality Anti-Aliased Icons**: Icons are resampled using advanced Lanczos3 downscaling for extreme clarity across all resolutions on Windows/macOS.
-* **Smart Govt Holiday Notifications**:
-  - *Reserve Enabled Users*: Notified to choose between Reserve / Get Paid. When chosen, the user is not spammed, and only the admin is notified (only in Admin Mode).
-  - *Reserve Disabled Users*: Automatically notified that their holiday payment will be added directly to their salary (no admin action required).
-* **Smart Notification Separation**: Admin notifications regarding staff actions now only show when in Admin Mode (no longer cluttering the normal User Dashboard).
-
-### 🚀 v0.1.3
-* High-quality icon integration and maximized window default launcher adjustments.
-
-### 🚀 v0.1.2
-* Multi-size ICO generation, cleaner Tauri installer configuration, and automated build publishing pipeline setup.
-
-
+**Kamrul Islam** — IT Officer, B&F Corporate  
+- GitHub: [@kamru1i](https://github.com/kamru1i)
+- Live App: [chuti-kamru1i.vercel.app](https://chuti-kamru1i.vercel.app)
+- Desktop Releases: [github.com/kamru1i/chuti-leave-tracker/releases](https://github.com/kamru1i/chuti-leave-tracker/releases)
